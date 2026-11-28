@@ -17,16 +17,35 @@ self.addEventListener("install", (e) => {
   );
 });
 
+// Se guardan la copia nueva y la anterior: una app que sigue abierta con la versión de antes aún
+// puede cargar sus pantallas (sus archivos ya no existen en la web tras publicar).
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((ks) => Promise.all(ks.filter((k) => k.startsWith("finz-app-") && k !== CACHE).map((k) => caches.delete(k))))
+      .then((ks) => {
+        const nuestras = ks.filter((k) => k.startsWith("finz-app-") && k !== CACHE);
+        return Promise.all(nuestras.slice(0, -1).map((k) => caches.delete(k)));
+      })
       .then(() => self.clients.claim())
   );
 });
 
-// Red primero, con plazo: online siempre se sirve lo último publicado; si la red no contesta a
-// tiempo (o falla), la copia guardada. Si no hay copia, se espera a la red sin plazo.
+// Copia primero: la app abre al instante con lo guardado, sin esperar a la red (en el móvil, con
+// poca cobertura, eso eran segundos). Mientras, se pide la página a la red y se guarda para la
+// próxima vez; si hay versión nueva, la app lo avisa («Hay una versión nueva · Actualizar»).
+async function copiaPrimero(e, clave) {
+  const cache = await caches.open(CACHE);
+  const guardada = (await cache.match(clave)) || (await caches.match(clave));
+  const red = fetch(e.request).then((res) => {
+    if (res.ok && !res.redirected) cache.put(clave, res.clone());
+    return res;
+  });
+  if (guardada) { e.waitUntil(red.catch(() => {})); return guardada; }
+  return red;
+}
+
+// Red primero, con plazo (para «Actualizar» y páginas sueltas): lo último publicado; si la red
+// no contesta a tiempo (o falla), la copia guardada. Si no hay copia, se espera a la red.
 async function redConPlazo(req, clave) {
   const cache = await caches.open(CACHE);
   const red = fetch(req).then((res) => {
@@ -52,13 +71,16 @@ self.addEventListener("fetch", (e) => {
 
   if (req.mode === "navigate") {
     // La app es una sola página: cualquier dirección (con ?bank_session=…, ?v=…) es la misma.
-    const clave = url.pathname === "/privacidad.html" ? "/privacidad.html" : "/";
-    e.respondWith(redConPlazo(req, clave));
+    // «Actualizar» (?actualizar=…) y la página de privacidad van a la red primero.
+    if (url.pathname === "/privacidad.html") { e.respondWith(redConPlazo(req, "/privacidad.html")); return; }
+    if (url.searchParams.has("actualizar")) { e.respondWith(redConPlazo(req, "/")); return; }
+    e.respondWith(copiaPrimero(e, "/"));
     return;
   }
   if (url.pathname.startsWith("/assets/")) {
-    // Llevan su huella en el nombre: si está guardado, es exactamente ese archivo.
-    e.respondWith(caches.open(CACHE).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
+    // Llevan su huella en el nombre: si está guardado (en esta copia o en la anterior), es
+    // exactamente ese archivo.
+    e.respondWith(caches.open(CACHE).then((c) => caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       // Un archivo que ya no existe llega como la página (text/html): eso no se guarda.
       if (res.ok && !(res.headers.get("content-type") || "").includes("text/html")) c.put(req, res.clone());
       return res;

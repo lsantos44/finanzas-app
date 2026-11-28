@@ -17,6 +17,25 @@ test.describe("sin conexión", () => {
   });
 });
 
+test.describe("arranque rápido", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("con la copia guardada, abre al instante aunque la red tarde", async ({ page, context }) => {
+    await page.goto("/");
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    // La web tarda 8 s en dar la página: la app no espera.
+    await context.route((u) => u.pathname === "/", async (r) => { await new Promise((ok) => setTimeout(ok, 8000)); await r.continue().catch(() => {}); });
+    const t0 = Date.now();
+    await page.reload();
+    await expect(page.getByText("Tus finanzas, claras")).toBeVisible({ timeout: 3000 });
+    // Antes esperaba a la red hasta 3,5 s.
+    expect(Date.now() - t0).toBeLessThan(3000);
+    await context.unroute((u) => u.pathname === "/");
+  });
+});
+
 test("si tu servidor no contesta, se avisa y se sigue con los datos del dispositivo", async ({ page }) => {
   await page.route(WORKER + "/**", (r) => r.abort("failed"));
   await page.addInitScript((w) => {

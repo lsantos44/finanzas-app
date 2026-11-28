@@ -735,9 +735,10 @@ function AppMain() {
     document.addEventListener("visibilitychange", mirar);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", mirar); };
   }, []);
+  // La copia del dispositivo abre primero; «Actualizar» pide expresamente la versión publicada.
   const actualizarApp = async () => {
     try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* sigue */ }
-    window.location.reload();
+    window.location.replace("/?actualizar=" + Date.now());
   };
 
   /* ---------- Conexión bancaria (Enable Banking, vía el Worker) — MULTI-BANCO ---------- */
