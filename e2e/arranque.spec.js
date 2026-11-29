@@ -14,18 +14,34 @@ test("si la app arranca, el vigía no aparece", async ({ page }) => {
   await expect(page.getByText("La app no ha podido arrancar")).toHaveCount(0);
 });
 
-test("si se ha publicado una versión nueva, se ofrece actualizar (sin recargar sola)", async ({ page }) => {
+test("al abrir, si hay una versión nueva, se actualiza sola (una vez)", async ({ page }) => {
+  await page.route("**/version.txt", (r) => r.fulfill({ status: 200, contentType: "text/plain", body: "01/01/2099, 10:00" }));
+  const recargas = [];
+  page.on("request", (q) => { if (q.isNavigationRequest() && /[?&]actualizar=/.test(q.url())) recargas.push(q.url()); });
+  await page.goto("/");
+  await expect.poll(() => recargas.length).toBe(1);
+  // Tras recargar, la dirección queda limpia; como la «nueva» sigue sin llegar, no insiste: avisa.
+  await expect(page.getByText("Tus finanzas, claras")).toBeVisible();
+  await expect.poll(() => page.url()).not.toContain("actualizar");
+  await expect(page.getByText("Hay una versión nueva de la app.")).toBeVisible();
+  expect(recargas).toHaveLength(1);
+});
+
+test("si estás a mitad de algo, no recarga: avisa", async ({ page }) => {
   let sello = null;
   await page.route("**/version.txt", async (r) => {
     if (!sello) return r.continue();
     await r.fulfill({ status: 200, contentType: "text/plain", body: sello });
   });
+  const recargas = [];
+  page.on("request", (q) => { if (q.isNavigationRequest() && /[?&]actualizar=/.test(q.url())) recargas.push(q.url()); });
   await page.goto("/");
   await expect(page.getByText("Tus finanzas, claras")).toBeVisible();
-  await expect(page.getByText("Hay una versión nueva de la app.")).toHaveCount(0);
-  // Se publica otra versión mientras la app sigue abierta en segundo plano; al volver a ella:
+  await page.mouse.click(5, 5); // ya estás usando la app
   sello = "01/01/2099, 10:00";
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByText("Hay una versión nueva de la app.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Actualizar" })).toBeVisible();
+  expect(recargas).toHaveLength(0);
 });
+
