@@ -718,22 +718,52 @@ function AppMain() {
   }, [sinServidor, booted, syncCfg.auto]);
 
   // ¿Versión nueva publicada? En el móvil la app instalada no se recarga al volver a ella: puede
-  // seguir días con el programa de antes. Se mira al volver a la app y cada media hora; no se
-  // recarga sola (podrías estar a mitad de algo, p. ej. pegando un texto), se ofrece.
+  // seguir días con el programa de antes. Se mira al abrir, al volver a la app y cada media hora.
+  // Se actualiza SOLA cuando no te pilla a mitad de nada: al abrir (antes de que toques nada) o al
+  // volver tras un rato fuera, sin ventanas abiertas, sin estar escribiendo y con todo guardado.
+  // Si no, se ofrece con el aviso «Actualizar».
+  const saveStateRef = useRef(saveState);
+  saveStateRef.current = saveState;
   useEffect(() => {
     if (!import.meta.env.PROD || BUILD_STAMP === "dev") return;
-    const mirar = async () => {
+    const cargado = Date.now();
+    let tocado = false, oculto = null;
+    const tocar = () => { tocado = true; };
+    const libre = () => {
+      const el = document.activeElement;
+      return !document.querySelector('[role="dialog"]') && !(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && !el?.isContentEditable
+        && saveStateRef.current === "saved" && !/[?&]bank_session=/.test(window.location.search);
+    };
+    const mirar = async (vuelta) => {
       if (document.visibilityState !== "visible") return;
       try {
         const r = await fetch("/version.txt", { cache: "no-store" });
         const v = r.ok ? (await r.text()).trim() : "";
-        if (/^\d{2}\/\d{2}\/\d{4}/.test(v) && v.length < 40 && v !== BUILD_STAMP) setNuevaVersion(true);
+        if (!(/^\d{2}\/\d{2}\/\d{4}/.test(v) && v.length < 40 && v !== BUILD_STAMP)) return;
+        // Una sola vez por versión: si tras recargar sigue sin llegar (la web aún publicando), aviso.
+        let intentada = null;
+        try { intentada = sessionStorage.getItem("finz:auto-actualizada"); } catch { /* sin almacenamiento */ }
+        const momento = (!tocado && Date.now() - cargado < 10000) || (vuelta && oculto && Date.now() - oculto > 30000);
+        // Al abrir, la app guarda lo que acaba de cargar: se espera a que termine (como mucho 4 s).
+        for (let i = 0; momento && i < 20 && saveStateRef.current === "saving"; i++) await new Promise((ok) => setTimeout(ok, 200));
+        if (momento && intentada !== v && !(tocado && !vuelta) && libre()) {
+          try { sessionStorage.setItem("finz:auto-actualizada", v); } catch { /* sigue */ }
+          actualizarApp();
+        } else setNuevaVersion(true);
       } catch { /* sin red: ya se mirará */ }
     };
-    mirar();
-    const t = setInterval(mirar, 30 * 60000);
-    document.addEventListener("visibilitychange", mirar);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", mirar); };
+    const alCambiar = () => {
+      if (document.visibilityState === "hidden") { oculto = Date.now(); return; }
+      mirar(true);
+      oculto = null;
+    };
+    mirar(false);
+    const t = setInterval(() => mirar(false), 30 * 60000);
+    document.addEventListener("visibilitychange", alCambiar);
+    window.addEventListener("pointerdown", tocar, { once: true });
+    window.addEventListener("keydown", tocar, { once: true });
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", alCambiar); window.removeEventListener("pointerdown", tocar); window.removeEventListener("keydown", tocar); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // La copia del dispositivo abre primero; «Actualizar» pide expresamente la versión publicada.
   const actualizarApp = async () => {
