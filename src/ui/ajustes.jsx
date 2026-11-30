@@ -88,6 +88,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
   const [primerosOcultos, setPrimerosOcultos] = useState(() => { try { return !!localStorage.getItem("finz:primeros-ocultos"); } catch { return false; } });
   const fileRef = useRef(null);
   const custom = ai.provider !== "claude";
+  const [orSaldo, setOrSaldo] = useState(saldoGuardado);
   // La clave de un proveedor no debe viajar a otro: al cambiar de servidor se vacía.
   const hostDe = (u) => { try { return new URL(u).host; } catch { return String(u || ""); } };
   const setAiField = (k, v) => setAi((c) => ({ ...c, [k]: v, ...(k === "baseUrl" && hostDe(v) !== hostDe(c.baseUrl) ? { apiKey: "" } : {}) }));
@@ -380,13 +381,14 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
         </Grupo>
 
         <Grupo titulo="Inteligencia artificial" abierto={abrir === "ia"} forzar={abrir === "ia"}
-          estado={aiOn ? "activada" : "desactivada"} ok={aiOn}>
+          estado={aiOn ? `activada${esOpenRouter(ai) && orSaldo != null ? ` · ${usd(orSaldo)} en OpenRouter` : ""}` : "desactivada"} ok={aiOn}>
         <section>
           <h3 className="text-sm font-semibold">Inteligencia artificial</h3>
           <label className="mt-1 flex cursor-pointer items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" className="accent-blue-600" checked={aiOn} onChange={(e) => setAiOn(e.target.checked)} />
             Activar asistente y sugerencias con IA
           </label>
+          {esOpenRouter(ai) && <SaldoOpenRouter ai={ai} onSaldo={setOrSaldo} />}
           <div className="mt-3">
             <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Proveedor</div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -432,7 +434,6 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
                 </p>
               </div>
             )}
-            {custom && esOpenRouter(ai) && ai.apiKey && <SaldoOpenRouter ai={ai} />}
             {!custom && (
               <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
                 «Claude (integrado)» <strong>solo funciona dentro de claude.ai</strong>, donde el entorno pone la clave y el gasto va contra tu plan de Claude.
@@ -831,8 +832,10 @@ export {
    OpenRouter no da el saldo con tu clave (solo lo da con una de administración), pones tu saldo
    una vez y la app lo descuenta con el gasto real de la clave, que sí puede leer. */
 const OR_REF_KEY = "finz:openrouter-saldo";
+const OR_ULTIMO_KEY = "finz:openrouter-ultimo";
+const saldoGuardado = () => { try { const v = localStorage.getItem(OR_ULTIMO_KEY); return v == null ? null : Number(v); } catch { return null; } };
 const usd = (v, dec = 2) => (v == null || !isFinite(v) ? "–" : `${v.toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec })} $`);
-function SaldoOpenRouter({ ai }) {
+function SaldoOpenRouter({ ai, onSaldo }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [cargando, setCargando] = useState(false);
@@ -847,6 +850,7 @@ function SaldoOpenRouter({ ai }) {
   // Saldo: el de OpenRouter si lo da; si no, tu dato menos lo gastado desde entonces.
   const estimado = d?.saldo == null && ref && d?.usado != null ? ref.saldo - Math.max(0, d.usado - ref.usado) : null;
   const saldo = d?.saldo ?? estimado;
+  useEffect(() => { if (saldo != null) { try { localStorage.setItem(OR_ULTIMO_KEY, String(saldo)); } catch { /* sin almacenamiento */ } onSaldo?.(saldo); } }, [saldo]); // eslint-disable-line react-hooks/exhaustive-deps
   const guardarRef = () => {
     const v = Number(String(txt).replace(/[^\d,.-]/g, "").replace(",", "."));
     if (!isFinite(v) || v < 0 || d?.usado == null) return;
