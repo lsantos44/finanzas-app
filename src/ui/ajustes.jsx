@@ -66,7 +66,7 @@ function VersionesServidor({ sync }) {
   );
 }
 
-function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcoming, movsCount, aiOn, setAiOn, ai, setAi, aiDetail, setAiDetail, aiProfiles, onSaveAiProfile, onActivateAiProfile, onDeleteAiProfile, materialidad, setMaterialidad, onExport, onImportFile, onWipe, snapCount, snapTooBig, onListSnaps, onRestoreSnap, imports, onDeleteImport, trashed, onRestoreTrash, onPurgeTrash, onRulesAudit, onToggleRule, onRemoveRule, onUpdateRuleCat, onFindDupes, onTrashDupes, assetMem, onForgetAssetMem, onForgetAllAssetMem, onDrillIds, onAsistente, sync, bank, tabsOcultas, onToggleTab }) {
+function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcoming, movsCount, aiOn, setAiOn, ai, setAi, aiDetail, setAiDetail, aiProfiles, onSaveAiProfile, onActivateAiProfile, onDeleteAiProfile, materialidad, setMaterialidad, onExport, onImportFile, onWipe, snapCount, snapTooBig, onListSnaps, onRestoreSnap, imports, onDeleteImport, trashed, onRestoreTrash, onPurgeTrash, onRulesAudit, onToggleRule, onRemoveRule, onUpdateRuleCat, onFindDupes, onTrashDupes, assetMem, onForgetAssetMem, onForgetAllAssetMem, onDrillIds, onAsistente, sync, bank, tabsOcultas, onToggleTab, ordenTabs, onReordenarTabs }) {
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [wipeServidor, setWipeServidor] = useState(false);
   const [confirmDel, setConfirmDel] = useState(null); // archivo pendiente de confirmar borrado
@@ -489,14 +489,27 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
         {onToggleTab && (
           <section>
             <h3 className="text-sm font-semibold">Pestañas</h3>
-            <p className="mt-1 text-xs text-slate-500">Oculta las que no uses. No se borra nada: vuelven a aparecer al marcarlas.</p>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5">
-              {ALL_TABS.filter((t) => t.id !== "resumen").map((t) => (
-                <label key={t.id} className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-                  <input type="checkbox" className="accent-blue-600" checked={!tabsOcultas.includes(t.id)} onChange={() => onToggleTab(t.id)} />{t.label}
-                </label>
-              ))}
-            </div>
+            <p className="mt-1 text-xs text-slate-500">Oculta las que no uses (no se borra nada) y ordénalas con las flechas. También puedes mantener pulsada una pestaña en la barra y arrastrarla, como las apps del iPhone.</p>
+            <ul className="mt-2 divide-y rounded-xl border" style={{ borderColor: C.line }}>
+              {(ordenTabs || ALL_TABS.map((t) => t.id)).map((id, i, arr) => {
+                const t = ALL_TABS.find((x) => x.id === id);
+                if (!t) return null;
+                const mover = (d) => { const n = [...arr]; n.splice(i, 1); n.splice(i + d, 0, id); onReordenarTabs?.(n); };
+                return (
+                  <li key={id} className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate-700" style={{ borderColor: C.line }}>
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                      <input type="checkbox" className="accent-blue-600" checked={!tabsOcultas.includes(id)} disabled={id === "resumen"} onChange={() => onToggleTab(id)} />
+                      <span className="truncate">{t.label}</span>
+                    </label>
+                    {onReordenarTabs && <>
+                      <button type="button" disabled={i === 0} onClick={() => mover(-1)} aria-label={`Subir ${t.label}`} className="rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30">↑</button>
+                      <button type="button" disabled={i === arr.length - 1} onClick={() => mover(1)} aria-label={`Bajar ${t.label}`} className="rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30">↓</button>
+                    </>}
+                  </li>
+                );
+              })}
+            </ul>
+            {onReordenarTabs && <button type="button" className="mt-1.5 text-xs text-slate-500 underline" onClick={() => onReordenarTabs(ALL_TABS.map((t) => t.id))}>Volver al orden de siempre</button>}
           </section>
         )}
         <section>

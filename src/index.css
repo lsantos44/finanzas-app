@@ -25,3 +25,8 @@
     font-size: 16px !important;
   }
 }
+
+/* Pestañas reordenándose (como las apps del iPhone). Sin movimiento si así lo pide el sistema. */
+@keyframes finz-tiembla { 0% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } 100% { transform: rotate(-2deg); } }
+.finz-tiembla { animation: finz-tiembla .28s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .finz-tiembla { animation: none; outline: 1px dashed currentColor; outline-offset: -4px; } }

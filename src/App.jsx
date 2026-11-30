@@ -3,6 +3,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback, lazy, Suspens
 import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, Moon } from "lucide-react";
 import { carteraEjemplo } from "./inversiones-ejemplo.js";
 import { LineaCierre } from "./ui/cierre-resumen.jsx";
+import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, recoverBackupFromStore, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { INV_VACIO } from "./inversiones.js";
@@ -152,6 +153,9 @@ function AppMain() {
     return n;
   }), []);
   useEffect(() => { if (tabsOcultas.includes(tab)) setTab("resumen"); }, [tabsOcultas, tab]);
+  // Orden de las pestañas (como las apps del iPhone: mantener pulsado y arrastrar, o en Ajustes).
+  const [ordenTabs, setOrdenTabs] = useState(leerOrden);
+  const reordenarTabs = useCallback((ids) => { setOrdenTabs(ids); guardarOrden(ids); }, []);
   // Dos pestañas combinan dos vistas con un conmutador interno, para aligerar el nav
   // (sobre todo en móvil): "Activos" ↔ "Etiquetas" e "Ideas" ↔ "Plan".
   const [subAct, setSubAct] = useState("activos");
@@ -2306,7 +2310,7 @@ function AppMain() {
   }, [agg]);
 
   /* ---------- Render ---------- */
-  const TABS = ALL_TABS.filter((t) => !tabsOcultas.includes(t.id));
+  const TABS = ordenarPestanas(ALL_TABS, ordenTabs).filter((t) => !tabsOcultas.includes(t.id));
 
   return (
     <div className="min-h-screen overflow-x-clip" style={{ background: C.bg, color: C.ink }}>
@@ -2463,18 +2467,9 @@ function AppMain() {
           )}
           {imp?.phase === "parsing" && <Card className="mb-4 p-4"><Spinner label={`Leyendo ${imp.fileName}…`} /></Card>}
 
-          <nav className="mb-4 hidden gap-1 border-b sm:flex" style={{ borderColor: C.line }} aria-label="Secciones">
-            {TABS.map((t) => {
-              const I = t.icon;
-              return (
-                <button key={t.id} type="button" onClick={() => setTab(t.id)}
-                  className={`-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${tab === t.id ? "" : "border-transparent text-slate-500 hover:text-slate-800"}`}
-                  style={tab === t.id ? { borderColor: C.accent, color: C.accent } : {}}>
-                  <I size={15} /> {t.label}
-                </button>
-              );
-            })}
-          </nav>
+          {/* Al reordenar, las ocultas conservan su sitio: se reordena la lista completa. */}
+          <BarraPestanas variante="arriba" tabs={TABS} tab={tab} onTab={setTab}
+            onReordenar={(ids) => reordenarTabs([...ids, ...ordenarPestanas(ALL_TABS, ordenTabs).map((t) => t.id).filter((x) => !ids.includes(x))])} />
 
           {/* Ideas (recap, plan, presupuesto) usa todo el histórico: los filtros no le afectan y
               enseñarlos ahí confundía. */}
@@ -2550,19 +2545,8 @@ function AppMain() {
       )}
 
       {hasData && (
-        <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t sm:hidden" style={{ borderColor: C.line, background: C.surface, paddingBottom: "env(safe-area-inset-bottom, 0px)" }} aria-label="Secciones">
-          {TABS.map((t) => {
-            const I = t.icon;
-            const on = tab === t.id;
-            return (
-              <button key={t.id} type="button" onClick={() => { setTab(t.id); setDrill(null); }}
-                className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
-                style={{ color: on ? C.accent : C.muted }}>
-                <I size={20} strokeWidth={on ? 2.4 : 1.9} /> {t.short || t.label}
-              </button>
-            );
-          })}
-        </nav>
+        <BarraPestanas variante="abajo" tabs={TABS} tab={tab} onTab={(id) => { setTab(id); setDrill(null); }}
+          onReordenar={(ids) => reordenarTabs([...ids, ...ordenarPestanas(ALL_TABS, ordenTabs).map((t) => t.id).filter((x) => !ids.includes(x))])} />
       )}
 
       {imp?.phase === "mapping" && (
@@ -2614,7 +2598,7 @@ function AppMain() {
           imports={imports} onDeleteImport={deleteImport}
           onFindDupes={findBankDupes} onTrashDupes={trashBankDupes}
           onAsistente={() => setAsistenteOpen(true)}
-          tabsOcultas={tabsOcultas} onToggleTab={toggleTab}
+          tabsOcultas={tabsOcultas} onToggleTab={toggleTab} ordenTabs={ordenarPestanas(ALL_TABS, ordenTabs).map((t) => t.id)} onReordenarTabs={reordenarTabs}
           assetMem={assetMem} onForgetAssetMem={forgetAssetMem} onForgetAllAssetMem={forgetAllAssetMem}
           onDrillIds={(ids, label) => { setSettingsOpen(false); setDrill({ type: "ids", ids, label }); }}
           trashed={trashed} onRestoreTrash={restoreMovs} onPurgeTrash={purgeMovs}
