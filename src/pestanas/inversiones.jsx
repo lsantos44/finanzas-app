@@ -1,6 +1,7 @@
 import { C, aiLeerCapturas, fmtE, fmtE0, nfNum, tnum } from "../core.js";
 import { Btn, Card, Modal, Seg } from "../ui/comunes.jsx";
 import { Bienvenida, ImportarArchivo, ListaOperaciones, Renta } from "./inversiones-extra.jsx";
+import { CierreDia } from "./inversiones-cierre.jsx";
 import { carteraEjemplo, conEjemplo, esEjemplo } from "../inversiones-ejemplo.js";
 import { Destacados, Panel, QueHaMovido, Reparto, SinHistoria, referenciaInicial } from "./inversiones-panel.jsx";
 import { REFERENCIAS, actualizarCampos, analizarInversiones, candidatosAportacion, fusionarPosiciones, normalizarPosiciones, posicionesDeCapturas, serieEUR, simbolosDe, dia, sumarDias, divisaDe } from "../inversiones.js";
@@ -682,6 +683,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
           )}
           <Seg ariaLabel="Sección" value={seccion} onChange={setSeccion} options={[{ v: "cartera", l: "Tu cartera" }, { v: "renta", l: "Impuestos (Renta)" }]} />
           {seccion === "renta" ? <Renta inv={inv} filas={a.filas} datos={datosA} onImportar={() => setSubiendo(true)} /> : (<>
+          <CierreDia a={a} datos={datosA} ai={ai} aiOn={aiOn} onAbrir={setAbierta} />
           {/* Filtro: plataforma y producto. Todo lo de debajo se refiere a lo elegido. */}
           <div className="grid grid-cols-2 gap-2">
             <select aria-label="Plataforma" value={nivel.e || ""} onChange={(e) => setNivel({ e: e.target.value || null, id: null })}

@@ -150,3 +150,26 @@ test("captura visual (solo con CAPTURAS)", async ({ page }) => {
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${dir}/detalle-${test.info().project.name}.png` });
 });
+
+test("cierre del día: aparece después del cierre en Inversiones y en Resumen, y no a mediodía", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-24T21:30:00Z")); // martes 22:30 en Madrid
+  await preparar(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Invers/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Cierre de hoy" })).toBeVisible();
+  await expect(page.getByText("Bróker", { exact: true }).first()).toBeVisible();
+  // Con los precios ya guardados, la línea del Resumen lleva al cierre.
+  await page.getByRole("button", { name: "Resumen", exact: true }).click();
+  await page.getByText("Hoy en tus inversiones").click();
+  await expect(page.getByRole("heading", { name: "Cierre de hoy" })).toBeVisible();
+  await expect(page.getByText(/Se queda hasta mañana a las 9:00/)).toBeVisible();
+});
+
+test("cierre del día: a mediodía no aparece", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-24T11:00:00Z")); // martes 12:00
+  await preparar(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Invers/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Qué explica tu resultado" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Cierre de hoy|al cierre de Europa/ })).toHaveCount(0);
+});

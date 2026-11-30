@@ -3233,6 +3233,32 @@ const EXPLICAR_INV_PROMPT = [
   "Máximo 180 palabras. Sin introducciones ni despedidas.",
 ].join(" ");
 
+/* Saldo y gasto de OpenRouter con la clave que ya usas. El saldo del monedero (/credits) solo lo da
+   con una clave de administración; con una normal se lee lo gastado con esa clave (/key: total,
+   hoy, semana, mes y su límite si lo tiene). Devuelve lo que se haya podido leer. */
+async function openRouterSaldo(cfg) {
+  if (!esOpenRouter(cfg) || !cfg.apiKey) throw new Error("Solo con OpenRouter y una clave.");
+  const base = (() => { try { const u = new URL(cfg.baseUrl); return `${u.origin}/api/v1`; } catch { return "https://openrouter.ai/api/v1"; } })();
+  const h = { Authorization: `Bearer ${cfg.apiKey}` };
+  const out = { at: Date.now() };
+  try {
+    const r = await fetch(base + "/credits", { headers: h });
+    if (r.ok) {
+      const d = (await r.json())?.data || {};
+      if (typeof d.total_credits === "number" && typeof d.total_usage === "number") { out.saldo = d.total_credits - d.total_usage; out.comprado = d.total_credits; }
+    }
+  } catch { /* sin permiso para el saldo: se usa el gasto de la clave */ }
+  const r = await fetch(base + "/key", { headers: h });
+  if (!r.ok) {
+    if (out.saldo != null) return out;
+    throw new Error(r.status === 401 ? "OpenRouter no acepta la clave." : `OpenRouter respondió ${r.status}.`);
+  }
+  const d = (await r.json())?.data || {};
+  const n = (x) => (typeof x === "number" && isFinite(x) ? x : null);
+  Object.assign(out, { usado: n(d.usage), hoy: n(d.usage_daily), semana: n(d.usage_weekly), mes: n(d.usage_monthly), limite: n(d.limit), restante: n(d.limit_remaining) });
+  return out;
+}
+
 async function aiExplicarInversiones(aiCfg, { desde, hasta, items }) {
   if (!items?.length) throw new Error("No hay productos que explicar.");
   const lista = items.slice(0, 8).map((x) => `- ${x.nombre}${x.ticker ? ` [${x.ticker}]` : ""}${x.isin ? ` (ISIN ${x.isin})` : ""}, ${x.tipo === "accion" ? "acción" : "fondo"}: ${x.pct > 0 ? "+" : ""}${(x.pct * 100).toFixed(1).replace(".", ",")} %`).join("\n");
@@ -3861,6 +3887,8 @@ export {
   aiChatWithTools,
   aiProviderLabel,
   aiSupportsWeb,
+  esOpenRouter,
+  openRouterSaldo,
   aiExplicarInversiones,
   aiText,
   ambKey,

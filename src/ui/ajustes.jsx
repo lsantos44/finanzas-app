@@ -1,8 +1,8 @@
-import { AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, fmtCuando, fmtDate, fmtE, fmtE0, nfEUR, nfNum, tnum } from "../core.js";
+import { AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, esOpenRouter, fmtCuando, fmtDate, fmtE, fmtE0, nfEUR, nfNum, openRouterSaldo, tnum } from "../core.js";
 import { Btn, Grupo, Modal, Seg } from "./comunes.jsx";
 import { AccesoOtroNavegador, PrimerosPasos } from "./portada.jsx";
 import { AlertTriangle, CalendarDays, Check, Download, FileText, GitBranch, History, RefreshCw, Trash2, Upload, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function AvisoBackend({ info }) {
   if (!info) return null;
@@ -432,6 +432,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
                 </p>
               </div>
             )}
+            {custom && esOpenRouter(ai) && ai.apiKey && <SaldoOpenRouter ai={ai} />}
             {!custom && (
               <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
                 «Claude (integrado)» <strong>solo funciona dentro de claude.ai</strong>, donde el entorno pone la clave y el gasto va contra tu plan de Claude.
@@ -825,3 +826,72 @@ export {
   VersionesServidor,
   SettingsModal,
 };
+
+/* Saldo de tu monedero de OpenRouter y lo que gastas, para seguir el consumo de la IA. Si
+   OpenRouter no da el saldo con tu clave (solo lo da con una de administración), pones tu saldo
+   una vez y la app lo descuenta con el gasto real de la clave, que sí puede leer. */
+const OR_REF_KEY = "finz:openrouter-saldo";
+const usd = (v, dec = 2) => (v == null || !isFinite(v) ? "–" : `${v.toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec })} $`);
+function SaldoOpenRouter({ ai }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(null);
+  const [cargando, setCargando] = useState(false);
+  const [ref, setRef] = useState(() => { try { return JSON.parse(localStorage.getItem(OR_REF_KEY) || "null"); } catch { return null; } });
+  const [editando, setEditando] = useState(false);
+  const [txt, setTxt] = useState("");
+  const leer = async () => {
+    setCargando(true); setErr(null);
+    try { setD(await openRouterSaldo(ai)); } catch (e) { setErr(e.message); } finally { setCargando(false); }
+  };
+  useEffect(() => { leer(); }, [ai.apiKey, ai.baseUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Saldo: el de OpenRouter si lo da; si no, tu dato menos lo gastado desde entonces.
+  const estimado = d?.saldo == null && ref && d?.usado != null ? ref.saldo - Math.max(0, d.usado - ref.usado) : null;
+  const saldo = d?.saldo ?? estimado;
+  const guardarRef = () => {
+    const v = Number(String(txt).replace(/[^\d,.-]/g, "").replace(",", "."));
+    if (!isFinite(v) || v < 0 || d?.usado == null) return;
+    const r = { saldo: v, usado: d.usado, at: Date.now() };
+    try { localStorage.setItem(OR_REF_KEY, JSON.stringify(r)); } catch { /* sin almacenamiento */ }
+    setRef(r); setEditando(false); setTxt("");
+  };
+  return (
+    <div className="mt-2 rounded-xl border p-3" style={{ borderColor: C.line, background: C.surfaceAlt }}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Tu saldo en OpenRouter</div>
+        <button type="button" onClick={leer} disabled={cargando} aria-label="Actualizar saldo" className="rounded-md p-1 text-slate-400 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><RefreshCw size={13} className={cargando ? "animate-spin" : ""} /></button>
+      </div>
+      {err ? <p className="mt-1 text-xs" style={{ color: C.expense }}>{err}</p> : (
+        <>
+          <div className="mt-1 flex items-baseline gap-2" style={tnum}>
+            <span className="text-xl font-semibold" style={{ color: saldo != null && saldo < 1 ? C.expense : C.ink }}>{saldo == null ? "–" : usd(saldo)}</span>
+            {d?.saldo != null ? <span className="text-[11px] text-slate-400">leído de OpenRouter</span>
+              : estimado != null ? <span className="text-[11px] text-slate-400">estimado desde tu dato del {new Date(ref.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</span> : null}
+          </div>
+          {saldo != null && saldo < 1 && <p className="text-[11px]" style={{ color: C.expense }}>Queda poco: recarga en openrouter.ai para que la IA no se pare.</p>}
+          {d && (
+            <div className="mt-2 grid grid-cols-3 gap-2 text-center" style={tnum}>
+              {[["Hoy", d.hoy], ["Esta semana", d.semana], ["Este mes", d.mes]].map(([l, v]) => (
+                <div key={l} className="rounded-lg border bg-white px-1.5 py-1.5" style={{ borderColor: C.line }}>
+                  <div className="text-[10px] text-slate-400">{l}</div>
+                  <div className="text-sm font-semibold">{usd(v, v != null && v < 0.1 ? 3 : 2)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {d && <p className="mt-1.5 text-[11px] text-slate-400" style={tnum}>Gasto con esta clave{d.usado != null ? `: ${usd(d.usado)} en total` : ""}{d.restante != null ? ` · le quedan ${usd(d.restante)} de su límite` : ""}. Días y semanas en hora UTC.</p>}
+          {d && d.saldo == null && (editando || !ref ? (
+            <div className="mt-2">
+              <p className="text-[11px] text-slate-500">OpenRouter no da el saldo con esta clave. Escribe el que ves en openrouter.ai (Credits) y desde ahí lo descuento con lo que gastes:</p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <input inputMode="decimal" value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="9,96" aria-label="Saldo actual en dólares"
+                  onKeyDown={(e) => { if (e.key === "Enter") guardarRef(); }}
+                  className="w-28 rounded-lg border px-2.5 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
+                <Btn size="sm" kind="primary" onClick={guardarRef} disabled={!txt.trim()}>Guardar</Btn>
+              </div>
+            </div>
+          ) : <button type="button" className="mt-1.5 text-[11px] underline text-slate-500" onClick={() => setEditando(true)}>Corregir el saldo (tras una recarga)</button>)}
+        </>
+      )}
+    </div>
+  );
+}
