@@ -365,3 +365,37 @@ describe("precio de compra y de hoy en la divisa de la acción", () => {
     expect(analizarInversiones(inv, datos, []).filas[0].precioMedioNativo).toBeNull();
   });
 });
+
+describe("cierre del día (datos inventados)", () => {
+  it("ventana: de 17:35 a las 9:00 del siguiente día de bolsa, y todo el fin de semana", async () => {
+    const { ventanaCierre } = await import("../src/inversiones.js");
+    expect(ventanaCierre(new Date("2026-11-30T15:00:00Z"))).toBe(false); // lunes 16:00 en Madrid
+    expect(ventanaCierre(new Date("2026-11-30T16:40:00Z"))).toBe(true); // lunes 17:40
+    expect(ventanaCierre(new Date("2026-12-01T07:30:00Z"))).toBe(true); // martes 8:30
+    expect(ventanaCierre(new Date("2026-12-01T08:30:00Z"))).toBe(false); // martes 9:30
+    expect(ventanaCierre(new Date("2026-12-05T12:00:00Z"))).toBe(true); // sábado
+  });
+  it("por plataforma: acciones de hoy, fondos con su último valor y su fecha, EE. UU. en curso", async () => {
+    const { cierreDelDia } = await import("../src/inversiones.js");
+    const d = {
+      series: { ACC: [["2026-11-27", 100], ["2026-11-30", 95]], US: [["2026-11-27", 50], ["2026-11-30", 51]], FND: [["2026-11-26", 10], ["2026-11-27", 10.2]], "EURUSD=X": [["2026-11-27", 1], ["2026-11-30", 1]] },
+      meta: { ACC: { divisa: "EUR" }, US: { divisa: "USD" }, FND: { divisa: "EUR" } },
+    };
+    const inv = { posiciones: [
+      { id: "a", nombre: "Acción Uno", entidad: "Bróker", tipo: "accion", simbolo: "ACC", participaciones: 10, coste: 1000, alta: "2026-11-30" },
+      { id: "u", nombre: "Acción EE. UU.", entidad: "Bróker", tipo: "accion", simbolo: "US", participaciones: 10, coste: 500, alta: "2026-11-30" },
+      { id: "f", nombre: "Fondo", entidad: "Banco", tipo: "fondo", simbolo: "FND", participaciones: 100, coste: 1000, alta: "2026-11-30" },
+    ] };
+    const a = analizarInversiones(inv, d, []);
+    const c = cierreDelDia(a, d, new Date("2026-11-30T17:00:00Z")); // lunes 18:00 en Madrid
+    expect(c.sesion).toBe("2026-11-30");
+    const br = c.plataformas.find((g) => g.nombre === "Bróker"), bn = c.plataformas.find((g) => g.nombre === "Banco");
+    expect(br.hoy).toBeCloseTo(-50 + 10, 6);
+    expect(br.enCurso).toBe(1);
+    expect(bn.hoy).toBeCloseTo(20, 6);
+    expect(bn.fondosFecha).toBe("2026-11-27");
+    expect(c.notable).toBe(true); // Acción Uno −5 %
+    expect(c.paraIA[0].nombre).toBe("Acción Uno");
+    expect(cierreDelDia(a, d, new Date("2026-11-30T22:00:00Z")).enCurso).toBe(false); // 23:00
+  });
+});

@@ -322,7 +322,7 @@ function PorQue({ a, per, ai, filasPorId, ids }) {
 }
 
 // Markdown mínimo de la IA: párrafos, viñetas y **negrita**. Sin HTML: todo es texto.
-function TextoIA({ texto }) {
+export function TextoIA({ texto }) {
   const negrita = (t) => t.split(/(\*\*[^*]+\*\*)/g).map((x, i) => (/^\*\*[^*]+\*\*$/.test(x) ? <strong key={i}>{x.slice(2, -2)}</strong> : x));
   const lineas = String(texto).split(/\n+/).map((l) => l.trim()).filter(Boolean);
   return (
