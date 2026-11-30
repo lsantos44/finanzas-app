@@ -2,7 +2,7 @@ import { C, aiExplicarInversiones, fmtE0, tnum } from "../core.js";
 import { Card } from "../ui/comunes.jsx";
 import { cierreDelDia, ventanaCierre } from "../inversiones.js";
 import { TextoIA } from "./inversiones-panel.jsx";
-import { ChevronDown, ChevronRight, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronRight, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 /* Cierre del día: de 17:35 a las 9:00 del siguiente día de bolsa, arriba de Inversiones. Cuánto
@@ -14,7 +14,7 @@ const leerIA = () => { try { return JSON.parse(localStorage.getItem(IA_KEY) || "
 const pct = (v) => (v == null || !isFinite(v) ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %`);
 const eur = (v) => `${v > 0.5 ? "+" : v < -0.5 ? "−" : ""}${fmtE0(Math.abs(v))}`;
 const color = (v) => (v == null || Math.abs(v) < 0.5 ? C.muted : v > 0 ? C.income : C.expense);
-const dia = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" });
+const dia = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 
 export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
   const [, setTic] = useState(0);
@@ -52,16 +52,18 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
   const max = Math.max(...c.plataformas.map((g) => Math.abs(g.hoy)), 1);
   return (
     <Card className="p-4">
-      <button type="button" onClick={alternar} aria-expanded={abierto} className="flex w-full items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-        {abierto ? <ChevronDown size={16} className="shrink-0 text-slate-400" /> : <ChevronRight size={16} className="shrink-0 text-slate-400" />}
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{c.enCurso ? "Hoy, al cierre de Europa" : "Cierre de hoy"}<span className="ml-1.5 text-[11px] font-normal text-slate-500">{dia(c.sesion)}</span></h2>
-        {!abierto && <span className="shrink-0 text-sm font-semibold" style={{ ...tnum, color: color(c.hoy) }}>{eur(c.hoy)} · {pct(c.pct)}</span>}
+      {/* Como la línea del Resumen: icono, fecha del cierre, importe grande y las plataformas.
+          Al tocar, se despliega el detalle. */}
+      <button type="button" onClick={alternar} aria-expanded={abierto} className="flex w-full items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: c.hoy >= 0 ? C.incomeSoft : C.expenseSoft, color: color(c.hoy) }}>{c.hoy >= 0 ? <TrendingUp size={19} /> : <TrendingDown size={19} />}</span>
+        <span className="min-w-0 flex-1" style={tnum}>
+          <h2 className="truncate text-xs font-medium text-slate-500">{c.enCurso ? `Al cierre de Europa · ${dia(c.sesion)} · EE. UU. abierta` : `Cierre del ${dia(c.sesion)}`}</h2>
+          <span className="block text-lg font-bold leading-tight" style={{ color: color(c.hoy) }}>{eur(c.hoy)} <span className="text-sm font-semibold">({pct(c.pct)})</span></span>
+          <span className="block truncate text-[11px] text-slate-500">{c.plataformas.filter((g) => Math.abs(g.hoy) >= 0.5).map((g) => `${g.nombre} ${pct(g.pct)}`).join(" · ") || "sin cambios"}</span>
+        </span>
+        {abierto ? <ChevronDown size={18} className="shrink-0 text-slate-400" /> : <ChevronRight size={18} className="shrink-0 text-slate-400" />}
       </button>
       {abierto && <>
-      <div className="mt-1" style={tnum}>
-        <div className="text-2xl font-bold tracking-tight" style={{ color: color(c.hoy) }}>{eur(c.hoy)}</div>
-        <div className="text-sm" style={{ color: color(c.hoy) }}>{pct(c.pct)} <span className="text-slate-500">· tus inversiones {c.enCurso ? "hasta ahora" : "hoy"}</span></div>
-      </div>
       <div className="mt-3 space-y-3 border-t pt-3" style={{ borderColor: C.line }}>
         {c.plataformas.map((g) => (
           <div key={g.nombre}>

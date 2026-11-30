@@ -156,15 +156,15 @@ test("cierre del día: aparece después del cierre en Inversiones y en Resumen, 
   await preparar(page);
   await page.goto("/");
   await page.getByRole("button", { name: /Invers/ }).first().click();
-  await expect(page.getByRole("heading", { name: "Cierre de hoy" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Cierre del / })).toBeVisible();
   // Plegado: una línea con el total; al tocarla se abre (y se recuerda).
   await expect(page.getByText(/Se queda hasta mañana a las 9:00/)).toHaveCount(0);
-  await page.getByRole("button", { name: /Cierre de hoy/, expanded: false }).click();
+  await page.getByRole("button", { name: /Cierre del /, expanded: false }).click();
   await expect(page.getByText(/Se queda hasta mañana a las 9:00/)).toBeVisible();
   // Con los precios ya guardados, la línea del Resumen lleva al cierre.
   await page.getByRole("button", { name: "Resumen", exact: true }).click();
-  await page.getByText("Hoy en tus inversiones").click();
-  await expect(page.getByRole("heading", { name: "Cierre de hoy" })).toBeVisible();
+  await page.getByText(/Tus inversiones · cierre del /).click();
+  await expect(page.getByRole("heading", { name: /Cierre del / })).toBeVisible();
   await expect(page.getByText(/Se queda hasta mañana a las 9:00/)).toBeVisible();
 });
 
@@ -174,5 +174,5 @@ test("cierre del día: a mediodía no aparece", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /Invers/ }).first().click();
   await expect(page.getByRole("heading", { name: "Qué explica tu resultado" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Cierre de hoy|al cierre de Europa/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Cierre del |Al cierre de Europa/ })).toHaveCount(0);
 });
