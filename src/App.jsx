@@ -65,6 +65,10 @@ const DISPOSITIVO = (() => {
   return { id, nombre: `${equipo} · ${instalada ? "app instalada" : nav}` };
 })();
 const textoConflicto = (quien) => `Tienes cambios de este dispositivo que no llegaron a subirse, y ${quien ? `otra copia de la app (${quien})` : "otro dispositivo"} ha guardado después. No se ha perdido nada: decide qué conservar en Ajustes → Sincronizar con tu backend.`;
+// La página se está cerrando o recargando: lo que falle a partir de aquí es por eso (el navegador
+// corta las peticiones en curso), no un error del banco ni del servidor.
+let saliendo = false;
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => { saliendo = true; });
 const esDeRed = (e) => e?.name === "TypeError" || /no hubo respuesta|failed to fetch|load failed|network/i.test(e?.message || "");
 
 class ErrorBoundary extends React.Component {
@@ -574,7 +578,8 @@ function AppMain() {
     finally { setSyncBusy(false); }
   }, [persistSync, syncPayload, anotarEnvio]);
   const syncPush = useCallback((opts) => {
-    const turno = pushColaRef.current.then(() => syncPushUnaVez(opts));
+    ocupadoRef.current++;
+    const turno = pushColaRef.current.then(() => syncPushUnaVez(opts)).finally(() => { ocupadoRef.current--; });
     pushColaRef.current = turno.catch(() => {});
     return turno;
   }, [syncPushUnaVez]);
@@ -722,6 +727,7 @@ function AppMain() {
   // Se actualiza SOLA cuando no te pilla a mitad de nada: al abrir (antes de que toques nada) o al
   // volver tras un rato fuera, sin ventanas abiertas, sin estar escribiendo y con todo guardado.
   // Si no, se ofrece con el aviso «Actualizar».
+  const ocupadoRef = useRef(0);
   const saveStateRef = useRef(saveState);
   saveStateRef.current = saveState;
   useEffect(() => {
@@ -732,7 +738,8 @@ function AppMain() {
     const libre = () => {
       const el = document.activeElement;
       return !document.querySelector('[role="dialog"]') && !(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && !el?.isContentEditable
-        && saveStateRef.current === "saved" && !/[?&]bank_session=/.test(window.location.search);
+        && saveStateRef.current === "saved" && !/[?&]bank_session=/.test(window.location.search)
+        && !ocupadoRef.current && !bankRunningRef.current;
     };
     const mirar = async (vuelta) => {
       if (document.visibilityState !== "visible") return;
@@ -744,8 +751,9 @@ function AppMain() {
         let intentada = null;
         try { intentada = sessionStorage.getItem("finz:auto-actualizada"); } catch { /* sin almacenamiento */ }
         const momento = (!tocado && Date.now() - cargado < 10000) || (vuelta && oculto && Date.now() - oculto > 30000);
-        // Al abrir, la app guarda lo que acaba de cargar: se espera a que termine (como mucho 4 s).
-        for (let i = 0; momento && i < 20 && saveStateRef.current === "saving"; i++) await new Promise((ok) => setTimeout(ok, 200));
+        // Al abrir, la app guarda lo que acaba de cargar y sincroniza (banco, copia): se espera a que
+        // termine (como mucho 90 s) para no cortar nada a medias.
+        for (let i = 0; momento && i < 450 && (saveStateRef.current === "saving" || ocupadoRef.current || bankRunningRef.current); i++) await new Promise((ok) => setTimeout(ok, 200));
         if (momento && intentada !== v && !(tocado && !vuelta) && libre()) {
           try { sessionStorage.setItem("finz:auto-actualizada", v); } catch { /* sigue */ }
           actualizarApp();
@@ -768,6 +776,7 @@ function AppMain() {
   // La copia del dispositivo abre primero; «Actualizar» pide expresamente la versión publicada.
   const actualizarApp = async () => {
     try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* sigue */ }
+    saliendo = true;
     window.location.replace("/?actualizar=" + Date.now());
   };
 
@@ -1232,6 +1241,9 @@ function AppMain() {
   }, [bankCfg, cronInfo]);
 
   const bankLockRef = useRef(Promise.resolve());
+  // Trabajos con la red en marcha (banco, bandeja, subir o traer la copia): mientras haya alguno,
+  // la app no se recarga sola para actualizarse (cortaría la petición a medias).
+
   const bankRunningRef = useRef(0);
   const bankSyncOne = useCallback((connId, opts = {}) => {
     // Si ya hay una sincronización en marcha (p. ej. la automática al abrir, que es silenciosa),
@@ -1316,6 +1328,14 @@ function AppMain() {
       const sinRef = noId ? ` ${nfNum.format(noId)} venían sin referencia del banco (deduplicados por contenido).` : "";
       if (!opts.silent || n || !rows.length) setBankMsg({ kind: rows.length || n ? "ok" : "err", text: detail + (bal ? ` Saldo: ${nfEUR.format(bal.amount)}.` : "") + sinRef });
     } catch (e) {
+      // Cortada porque la página se cerraba o recargaba, o sin red (cobertura, bloqueo de
+      // operadoras a Cloudflare): no es un fallo del banco. No se marca la conexión como fallida;
+      // se avisa de que no hay conexión con tu servidor y se reintenta solo.
+      if (saliendo || (e?.name === "TypeError" && /fetch|load failed|network/i.test(e.message || ""))) {
+        if (!saliendo) setSinServidor(true);
+        if (!opts.silent && !saliendo) setBankMsg({ kind: "err", text: `${conn.aspsp}: sin conexión con tu servidor ahora mismo. Se reintentará solo.` });
+        return { red: true };
+      }
       // Antes el auto-sync silencioso se tragaba el error entero: la app parecía sana con la
       // conexión muerta. Ahora el fallo queda pegado a la conexión y se ve en Ajustes.
       // 429 (HUB046 en CaixaBank) es el límite diario de consultas que fija la normativa, no un
@@ -1337,6 +1357,7 @@ function AppMain() {
   const bankDrainInbox = useCallback(async (opts = {}) => {
     const url = bankBase();
     if (!url) return 0;
+    ocupadoRef.current++;
     try {
       const res = await bankFetch("/store/inbox", 30000);
       if (!res.ok) return 0;
@@ -1358,6 +1379,7 @@ function AppMain() {
       if (!opts.silent && n) setBankMsg({ kind: "ok", text: `${nfNum.format(n)} movimientos nuevos que el servidor había bajado por su cuenta.` });
       return n;
     } catch { return 0; }
+    finally { ocupadoRef.current--; }
   }, [ingestBankMovements]);
 
   const bankSyncAll = useCallback(async (opts = {}) => {
@@ -1368,8 +1390,10 @@ function AppMain() {
       // En automático no se insiste con un banco que hoy ya dijo «límite agotado»: cada intento
       // fallido también cuenta. A mano sí se intenta (puede que lo acepte con la app delante).
       if (opts.silent && c.limitedAt && new Date(c.limitedAt).toDateString() === hoy) continue;
-      await bankSyncOne(c.id, opts); // secuencial
+      const r = await bankSyncOne(c.id, opts); // secuencial
+      if (r?.red) return { red: true };
     }
+    return { ok: true };
   }, [bankSyncOne]);
 
   // Al volver del banco: elegir la cuenta y sincronizar, que antes había que saber hacer a mano.
@@ -1427,7 +1451,7 @@ function AppMain() {
     // llamada al banco y suele traer todo lo pendiente.
     bankDrainInbox({ silent: true })
       .then(() => bankSyncAll({ silent: true, recentDays: 14 }))
-      .finally(() => persistBank((prev) => ({ ...prev, lastAuto: Date.now() })));
+      .then((r) => { if (!r?.red && !saliendo) persistBank((prev) => ({ ...prev, lastAuto: Date.now() })); }, () => {});
     // También depende de la config del banco: en el móvil llega del servidor DESPUÉS de arrancar,
     // y con solo [booted] el efecto ya había pasado y no volvía a intentarlo en toda la sesión.
     // eslint-disable-next-line react-hooks/exhaustive-deps
