@@ -7,6 +7,7 @@ import { useMemo } from "react";
 /* Una línea arriba del Resumen, solo de 17:35 a las 9:00: cuánto se han movido hoy tus
    inversiones. Con los precios que la pestaña Inversiones dejó guardados (sin gráficos). */
 const leerPrecios = () => { try { return JSON.parse(localStorage.getItem("finz:precios:v1") || "null"); } catch { return null; } };
+const dia = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 const pct = (v) => (v == null || !isFinite(v) ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %`);
 
 export function LineaCierre({ inversiones, movs, onAbrir }) {
@@ -22,7 +23,7 @@ export function LineaCierre({ inversiones, movs, onAbrir }) {
     <button type="button" onClick={onAbrir} className="mb-4 flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line, background: C.surface }}>
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{ background: c.hoy >= 0 ? C.incomeSoft : C.expenseSoft, color: col }}><I size={18} /></span>
       <span className="min-w-0 flex-1" style={tnum}>
-        <span className="block text-xs text-slate-500">{c.enCurso ? "Hoy en tus inversiones (EE. UU. aún abierta)" : "Hoy en tus inversiones"}</span>
+        <span className="block text-xs text-slate-500">Tus inversiones · {c.enCurso ? `al cierre de Europa del ${dia(c.sesion)} (EE. UU. abierta)` : `cierre del ${dia(c.sesion)}`}</span>
         <span className="block text-sm font-semibold" style={{ color: col }}>{c.hoy > 0.5 ? "+" : c.hoy < -0.5 ? "−" : ""}{fmtE0(Math.abs(c.hoy))} ({pct(c.pct)})</span>
         <span className="block truncate text-[11px] text-slate-500">{c.plataformas.filter((g) => Math.abs(g.hoy) >= 0.5).map((g) => `${g.nombre} ${pct(g.pct)}`).join(" · ") || "sin cambios"}</span>
       </span>
