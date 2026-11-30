@@ -34,3 +34,43 @@ describe("el asistente cuenta igual que la app", () => {
     expect(runQuery(ctx(movs), { incluir_extraordinarios: true }).total.ingreso).toBe(12000);
   });
 });
+
+describe("buscar movimientos como los escribe el banco (datos inventados)", () => {
+  const movs = [
+    { id: 1, date: new Date("2025-03-10T12:00:00Z"), concept: "RECIBO AYTO DE VILLAEJEMPLO IBI", pattern: "AYTO VILLAEJEMPLO", amount: -1074.3, category: "Impuestos" },
+    { id: 2, date: new Date("2026-03-10T12:00:00Z"), concept: "RECIBO AYTO DE VILLAEJEMPLO IBI", pattern: "AYTO VILLAEJEMPLO", amount: -1074.3, category: "Impuestos" },
+    { id: 3, date: new Date("2026-04-02T12:00:00Z"), concept: "FARMACIA CENTRAL", pattern: "FARMACIA CENTRAL", amount: -12.5, category: "Salud" },
+  ];
+  const ctx = { movs, assets: [], groups: [] };
+  it("«ayuntamiento» encuentra AYTO, y 1074 € encuentra 1.074,30 €", async () => {
+    const { runAgentTool } = await import("../src/core.js");
+    const r = runAgentTool(ctx, "ver_movimientos", { texto: "ayuntamiento", importe_min: 1074, importe_max: 1074, orden: "fecha_asc" });
+    expect(r.forModel?.encontrados ?? r.encontrados).toBe(2);
+    const lista = (r.forModel || r).movimientos;
+    expect(lista[0].fecha).toBe("2025-03-10");
+  });
+  it("si el texto no casa, devuelve lo que coincide en importe como «parecidos»", async () => {
+    const { runAgentTool } = await import("../src/core.js");
+    const r = runAgentTool(ctx, "ver_movimientos", { texto: "concello de otro sitio", importe_min: 1074, importe_max: 1074 });
+    const o = r.forModel || r;
+    expect(o.encontrados).toBe(2);
+    expect(o.nota).toMatch(/no digas que no existe/);
+  });
+  it("plurales y palabras vacías", async () => {
+    const { runAgentTool } = await import("../src/core.js");
+    const o = (r => r.forModel || r)(runAgentTool(ctx, "ver_movimientos", { texto: "pagos de farmacias" }));
+    expect(o.encontrados).toBe(1);
+  });
+});
+
+it("un nombre concreto no trae a los de su grupo (Mercadona no es Carrefour)", async () => {
+  const { runAgentTool } = await import("../src/core.js");
+  const movs = [
+    { id: 1, date: new Date("2026-03-10T12:00:00Z"), concept: "MERCADONA 123", pattern: "MERCADONA", amount: -40, category: "Supermercado" },
+    { id: 2, date: new Date("2026-03-11T12:00:00Z"), concept: "CARREFOUR MARKET", pattern: "CARREFOUR", amount: -30, category: "Supermercado" },
+  ];
+  const ctx = { movs, assets: [], groups: [] };
+  expect(runAgentTool(ctx, "ver_movimientos", { texto: "mercadona" }).encontrados).toBe(1);
+  expect(runAgentTool(ctx, "ver_movimientos", { texto: "supermercado" }).encontrados).toBe(2);
+  expect(runAgentTool(ctx, "ver_movimientos", { texto: "seguridad social" }).encontrados).toBe(0);
+});

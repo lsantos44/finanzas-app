@@ -2666,6 +2666,45 @@ function resolveMacroNames(names, unknown) {
   return out;
 }
 
+/* Buscar un texto en el concepto como lo escribe el banco, no como lo dice la gente: por palabras
+   (todas deben aparecer, en cualquier orden), sin tildes, con abreviaturas y sinónimos habituales
+   de los extractos («ayuntamiento» = AYTO, AJUNTAMENT, CONCELLO, IBI, RECAUDACION…) y por raíz
+   («farmacias» casa con FARMACIA). Las palabras vacías («de», «al», «pago», «recibo») no cuentan. */
+const SINONIMOS_BANCO = [
+  ["AYUNTAMIENTO", "AYTO", "AYUNT", "AJUNTAMENT", "AJUNT", "CONCELLO", "UDALA", "MUNICIPAL", "IBI", "RECAUDACION", "TRIBUTOS", "SUMA GESTION", "ORGANISMO AUTONOMO", "IMPUESTO VEHICULO", "IVTM", "PLUSVALIA", "BASURA"],
+  ["HACIENDA", "AEAT", "AGENCIA TRIBUTARIA", "AGENCIA ESTATAL", "IRPF", "MODELO"],
+  ["SEGURIDAD SOCIAL", "TGSS", "SEG SOCIAL", "SEG.SOCIAL", "AUTONOMO", "RETA"],
+  ["COMUNIDAD", "CDAD", "COM PROP", "COMUNIDAD PROPIETARIOS", "C.P."],
+  ["LUZ", "ELECTRICIDAD", "ENDESA", "IBERDROLA", "NATURGY", "REPSOL", "TOTALENERGIES", "HOLALUZ", "OCTOPUS"],
+  ["AGUA", "CANAL ISABEL", "AIGUES", "AGBAR", "EMASESA", "AQUALIA"],
+  ["SEGURO", "SEGUROS", "MAPFRE", "MUTUA", "AXA", "ALLIANZ", "GENERALI", "LINEA DIRECTA", "SANITAS", "ADESLAS"],
+  ["HIPOTECA", "PRESTAMO", "AMORTIZACION", "CUOTA PREST"],
+  ["NOMINA", "NOMINAS", "SALARIO", "SUELDO", "HABERES"],
+  ["TRANSFERENCIA", "TRANSF", "TRASPASO", "BIZUM"],
+  ["GASOLINA", "GASOLINERA", "CARBURANTE", "REPSOL", "CEPSA", "GALP", "BP ", "SHELL", "PLENOIL", "BALLENOIL"],
+  ["SUPERMERCADO", "MERCADONA", "CARREFOUR", "LIDL", "ALDI", "DIA ", "EROSKI", "ALCAMPO", "CONSUM", "AHORRAMAS", "HIPERCOR"],
+];
+const VACIAS = new Set(["DE", "DEL", "LA", "EL", "LOS", "LAS", "AL", "A", "EN", "Y", "POR", "PARA", "PAGO", "PAGOS", "RECIBO", "RECIBOS", "CARGO", "COBRO", "EUROS", "EUR"]);
+function casaTexto(texto) {
+  const norm = (x) => stripAccents(String(x || "").toUpperCase()).replace(/\s+/g, " ");
+  const q = norm(texto).trim();
+  const palabras = q.split(/[^A-Z0-9Ñ.]+/).filter((w) => w && !VACIAS.has(w));
+  // Solo el término genérico de cada grupo (el primero: «AYUNTAMIENTO», «LUZ»…) se amplía a sus
+  // sinónimos; un nombre concreto («MERCADONA») se busca tal cual, sin traer a los demás.
+  const grupoDe = (w) => SINONIMOS_BANCO.find((g) => g[0] === w);
+  const frase = grupoDe(palabras.join(" "));
+  const variantes = frase ? [frase.map((x) => x.trim())] : palabras.map((w) => {
+    const raiz = w.length > 5 ? w.replace(/(ES|S)$/, "") : w;
+    const g = grupoDe(w) || grupoDe(raiz);
+    return [...new Set([w, raiz, ...(g ? g.map((x) => x.trim()) : [])])];
+  });
+  return (texto2) => {
+    const t = norm(texto2);
+    if (q && t.includes(q)) return true;
+    return variantes.length > 0 && variantes.every((vs) => vs.some((v) => v && t.includes(v)));
+  };
+}
+
 function filterMovs(ctx, a = {}, diag) {
   const unknown = [];
   // Como en el Resumen: los extraordinarios (una herencia, una venta) quedan fuera salvo que se pidan.
@@ -2697,9 +2736,12 @@ function filterMovs(ctx, a = {}, diag) {
     const gs = tags.map((t) => ctx.groups.find((g) => eqi(g.name, t))).filter(Boolean);
     out = gs.length ? out.filter((m) => gs.some((g) => movInGroup(m, g))) : [];
   }
-  if (a.texto) { const t = stripAccents(String(a.texto).toUpperCase()); out = out.filter((m) => stripAccents((m.concept + " " + m.pattern).toUpperCase()).includes(t)); }
-  if (a.importe_min != null) out = out.filter((m) => Math.abs(m.amount) >= a.importe_min);
-  if (a.importe_max != null) out = out.filter((m) => Math.abs(m.amount) <= a.importe_max);
+  if (a.texto) { const ok = casaTexto(a.texto); out = out.filter((m) => ok(m.concept + " " + m.pattern)); }
+  // «De 1.074 €» casi nunca es exacto en el banco (1.074,30): con mínimo y máximo iguales, un margen.
+  let mn = a.importe_min != null ? Number(a.importe_min) : null, mx = a.importe_max != null ? Number(a.importe_max) : null;
+  if (mn != null && mx != null && Math.abs(mx - mn) < 0.01) { const tol = Math.max(1, mn * 0.005); mn -= tol; mx += tol; }
+  if (mn != null && isFinite(mn)) out = out.filter((m) => Math.abs(m.amount) >= mn);
+  if (mx != null && isFinite(mx)) out = out.filter((m) => Math.abs(m.amount) <= mx);
   if (diag && unknown.length) diag.push(...unknown);
   return out;
 }
@@ -2842,7 +2884,19 @@ function runQuery(ctx, args = {}) {
 
 function runList(ctx, args = {}) {
   const desconocidos = [];
-  const list = filterMovs(ctx, args, desconocidos);
+  let list = filterMovs(ctx, args, desconocidos);
+  // Sin resultados: antes de decir «no existe», se busca sin el texto (el banco lo llama de otra
+  // forma) y, si había importe, con un margen mayor. Se devuelve como «parecidos», para revisar.
+  let parecidos = null;
+  if (!list.length && !desconocidos.length && (args.texto || args.importe_min != null || args.importe_max != null)) {
+    const intentos = [];
+    if (args.texto && (args.importe_min != null || args.importe_max != null || args.desde || args.hasta)) intentos.push({ ...args, texto: undefined });
+    if (args.importe_min != null || args.importe_max != null) {
+      const ref = Number(args.importe_min ?? args.importe_max);
+      intentos.push({ ...args, texto: undefined, importe_min: ref * 0.95, importe_max: Number(args.importe_max ?? args.importe_min) * 1.05 });
+    }
+    for (const x of intentos) { const l = filterMovs(ctx, x); if (l.length) { list = l; parecidos = x; break; } }
+  }
   const orden = args.orden || "fecha";
   const sorted = [...list].sort((a, b) =>
     orden === "importe" ? Math.abs(b.amount) - Math.abs(a.amount)
@@ -2853,6 +2907,7 @@ function runList(ctx, args = {}) {
   const tagsOf = (m) => ctx.groups.filter((g) => movInGroup(m, g)).map((g) => g.name);
   return {
     ...(desconocidos.length ? { aviso: avisoNombres(ctx, desconocidos) } : {}),
+    ...(parecidos ? { nota: `Nada con exactamente ese filtro. Estos movimientos coinciden en lo demás (${parecidos.texto ? "con el texto" : "sin el texto"}${parecidos.importe_min != null ? `, importe ${r2(parecidos.importe_min)}–${r2(parecidos.importe_max)} €` : ""}): mira si alguno es el que busca (el banco puede llamarlo de otra forma) y díselo; no digas que no existe.` } : {}),
     encontrados: list.length,
     suma_gasto: t.gasto,
     suma_ingreso: t.ingreso,
@@ -3013,7 +3068,7 @@ function buildAssistantSystem(ctx, detail) {
     "Activos del usuario:\n" + acts,
     "Etiquetas del usuario (clusters transversales):\n" + tags,
     "Presupuestos: " + budTxt + ".",
-    "Reglas: 1) Cualquier cifra sale de las herramientas; nunca la estimes de memoria. 2) Las consultas se ejecutan en su propio dispositivo: tú solo ves los resultados que devuelven. 3) Si una consulta vuelve vacía, revisa nombres exactos o pregunta. 4) La rentabilidad de un activo es su neto (ingresos−gastos de sus movimientos), anualizado con su propio periodo, dividido entre el valor estimado que el usuario le ha puesto (si lo tiene); sin valor, da solo el neto y dilo. Para la renta de un inmueble remite al «Informe por inmueble» de la pestaña Activos. 5) Para agrupar gastos transversales usa proponer_etiqueta y deja que el usuario confirme; para corregir categorías (mal clasificados o sin clasificar) usa proponer_reclasificacion con la categoría destino EXACTA, y deja que el usuario aplique. Nunca afirmes que has cambiado nada: solo propones. 6) Para pagos futuros usa proximos_cargos y di que son estimaciones. 7) Un resultado vacío puede significar que NO hay datos de ese periodo, no que no haya habido gasto: contrasta el periodo pedido con el rango de datos y, si cae fuera aunque sea en parte, dilo explícitamente («tus datos llegan hasta el X») en vez de afirmar que no ha gastado nada." + (detail ? "" : " 8) El usuario ha limitado tu acceso: solo agregados, sin movimientos individuales."),
+    "Reglas: 1) Cualquier cifra sale de las herramientas; nunca la estimes de memoria. 2) Las consultas se ejecutan en su propio dispositivo: tú solo ves los resultados que devuelven. 3) Si una consulta vuelve vacía, NO concluyas que no existe: prueba al menos otra (sin el texto, solo con el importe o el periodo; con otro nombre, porque el banco abrevia: «Ayto», «Ajuntament», «IBI»; con un rango de importe) y, si sigue sin aparecer, di qué has probado y pregunta. Para «el primero» o «el último» ordena por fecha (fecha_asc o fecha). 4) La rentabilidad de un activo es su neto (ingresos−gastos de sus movimientos), anualizado con su propio periodo, dividido entre el valor estimado que el usuario le ha puesto (si lo tiene); sin valor, da solo el neto y dilo. Para la renta de un inmueble remite al «Informe por inmueble» de la pestaña Activos. 5) Para agrupar gastos transversales usa proponer_etiqueta y deja que el usuario confirme; para corregir categorías (mal clasificados o sin clasificar) usa proponer_reclasificacion con la categoría destino EXACTA, y deja que el usuario aplique. Nunca afirmes que has cambiado nada: solo propones. 6) Para pagos futuros usa proximos_cargos y di que son estimaciones. 7) Un resultado vacío puede significar que NO hay datos de ese periodo, no que no haya habido gasto: contrasta el periodo pedido con el rango de datos y, si cae fuera aunque sea en parte, dilo explícitamente («tus datos llegan hasta el X») en vez de afirmar que no ha gastado nada." + (detail ? "" : " 8) El usuario ha limitado tu acceso: solo agregados, sin movimientos individuales."),
   ].join("\n\n");
 }
 
