@@ -3127,7 +3127,9 @@ const aiProviderLabel = (cfg) =>
     ? "Claude (integrado)"
     : `${cfg.model || "modelo"} · ${(cfg.baseUrl || "").replace(/^https?:\/\//, "").split("/")[0] || "endpoint propio"}`;
 // Búsqueda web: Claude integrado (herramienta propia) u OpenRouter (su complemento «web»).
-const esOpenRouter = (cfg) => !!cfg && cfg.provider !== "claude" && /(^|\.)openrouter\.ai$/i.test((() => { try { return new URL(cfg.baseUrl).host; } catch { return ""; } })());
+// OpenRouter por la dirección configurada (también escrita sin «https://» o con espacios).
+const hostDe = (u) => { const t = String(u || "").trim(); try { return new URL(/^[a-z]+:\/\//i.test(t) ? t : "https://" + t).host; } catch { return ""; } };
+const esOpenRouter = (cfg) => !!cfg && cfg.provider !== "claude" && /(^|\.)openrouter\.ai$/i.test(hostDe(cfg.baseUrl));
 const aiSupportsWeb = (cfg) => !cfg || cfg.provider === "claude" || esOpenRouter(cfg);
 const OR_WEB_RESULTADOS = 3;    // resultados por consulta en OpenRouter (cada uno se cobra)
 const OR_WEB_USD = 0.004;       // OpenRouter: unos $4 por cada 1.000 resultados
@@ -3237,8 +3239,9 @@ const EXPLICAR_INV_PROMPT = [
    con una clave de administración; con una normal se lee lo gastado con esa clave (/key: total,
    hoy, semana, mes y su límite si lo tiene). Devuelve lo que se haya podido leer. */
 async function openRouterSaldo(cfg) {
-  if (!esOpenRouter(cfg) || !cfg.apiKey) throw new Error("Solo con OpenRouter y una clave.");
-  const base = (() => { try { const u = new URL(cfg.baseUrl); return `${u.origin}/api/v1`; } catch { return "https://openrouter.ai/api/v1"; } })();
+  if (!esOpenRouter(cfg)) throw new Error("Solo con OpenRouter.");
+  if (!cfg.apiKey) throw new Error("Pon tu clave de OpenRouter (en «El que yo elija») para ver tu saldo.");
+  const base = `https://${hostDe(cfg.baseUrl) || "openrouter.ai"}/api/v1`;
   const h = { Authorization: `Bearer ${cfg.apiKey}` };
   const out = { at: Date.now() };
   try {
