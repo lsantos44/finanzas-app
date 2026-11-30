@@ -1236,8 +1236,13 @@ function AppMain() {
     const cronOk = cronInfo && cronInfo.at && !(cronInfo.errores || []).length && !cronInfo.limite ? cronInfo.at : 0;
     const last = Math.max(cronOk, ...conns.map((c) => c.lastSync || 0));
     const expired = conns.some((c) => c.expired);
-    const failed = conns.some((c) => c.lastError && (!c.lastSync || (c.lastErrorAt || 0) > c.lastSync));
-    return { last, expired, failed, stale: last > 0 && Date.now() - last > 36 * 3600000 };
+    // Un corte de red o de recarga guardado por versiones anteriores no es un fallo del banco.
+    const corte = (t) => /load failed|failed to fetch|networkerror|network request failed/i.test(t || "");
+    const conFallo = conns.find((c) => c.lastError && !corte(c.lastError) && (!c.lastSync || (c.lastErrorAt || 0) > c.lastSync));
+    const failed = Boolean(conFallo);
+    const e = conFallo?.lastError || "";
+    const motivo = !failed ? null : /agotado las consultas|429|HUB046/i.test(e) ? "límite diario del banco" : /no hubo respuesta/i.test(e) ? "el banco no respondió" : /HTTP 5\d\d/.test(e) ? "fallo del banco o de tu servidor" : /HTTP 40[13]/.test(e) ? "permiso o contraseña" : "error del banco";
+    return { last, expired, failed, motivo, stale: last > 0 && Date.now() - last > 36 * 3600000 };
   }, [bankCfg, cronInfo]);
 
   const bankLockRef = useRef(Promise.resolve());
@@ -1444,7 +1449,15 @@ function AppMain() {
     if (!b.auto) return;
     const hoy = new Date().toDateString();
     if ((b.connections || []).every((c) => c.limitedAt && new Date(c.limitedAt).toDateString() === hoy)) return; // límite del banco: mañana
-    if (b.lastAuto && Date.now() - b.lastAuto < 12 * 3600000) return; // como mucho cada 12 h
+    // Como mucho cada 12 h… salvo que haga falta: si la última vez falló (o se cortó) o lo último
+    // que llegó del banco tiene más de 6 h, se vuelve a intentar al abrir (como mucho cada 20 min,
+    // para no gastar las consultas diarias que permite el banco).
+    const ultimaOk = Math.max(0, ...(b.connections || []).map((c) => c.lastSync || 0));
+    const fallo = (b.connections || []).some((c) => c.lastError && (!c.lastSync || (c.lastErrorAt || 0) > c.lastSync));
+    const hace = (t) => Date.now() - (t || 0);
+    const urge = (fallo || hace(ultimaOk) > 6 * 3600000) && hace(b.lastTry) > 20 * 60000;
+    if (b.lastAuto && hace(b.lastAuto) < 12 * 3600000 && !urge) return;
+    persistBank((prev) => ({ ...prev, lastTry: Date.now() }));
     bankAutoRef.current = true;
     // El sello se pone al terminar, no antes: si el intento falla, no bloquea 12 h el siguiente.
     // La bandeja va primero: es lo que el servidor ya bajó por su cuenta, no cuesta ninguna
@@ -2080,6 +2093,14 @@ function AppMain() {
   // Solo se calcula con Ajustes abierto: recorre todos los movimientos del banco.
   const conciliaciones = useMemo(() => (settingsOpen ? Object.fromEntries((bankCfg.connections || []).map((c) => [c.id, conciliar(movs, c)])) : {}), [settingsOpen, bankCfg, movs]);
   const cierre = useMemo(() => buildMonthClose({ movs, receiptTrends, upcoming, saldoSerie, dataRange, realSaldo: bankSaldo ? bankSaldo.amount : null, saldoEstimado: !!bankSaldo?.estimado }), [movs, receiptTrends, upcoming, saldoSerie, dataRange, bankSaldo]);
+  // De cuándo es el saldo del banco (la última lectura) y si la última sincronización falló: el
+  // saldo se enseña siempre con su fecha, para no dar por actual uno antiguo.
+  const saldoInfo = useMemo(() => {
+    const cs = (bankCfg.connections || []).filter((c) => typeof c.balance === "number");
+    if (!cs.length) return null;
+    const leido = Math.max(0, ...cs.map((c) => c.balanceRead || 0));
+    return { leido, fallo: !!bankStatus?.failed || !!bankStatus?.expired, viejo: leido > 0 && Date.now() - leido > 24 * 3600000 };
+  }, [bankCfg, bankStatus]);
 
   const createGroupFromProposal = useCallback((p) => {
     setGroups((gs) => {
@@ -2389,7 +2410,7 @@ function AppMain() {
                       title={bankStatus.expired ? "El permiso del banco ha caducado: reconecta en Ajustes" : bankStatus.failed ? "La última sincronización falló: mira Ajustes" : bankStatus.last ? new Date(bankStatus.last).toLocaleString("es-ES") : "Aún no se ha sincronizado"}>
                       <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: bankStatus.expired || bankStatus.failed ? "#f87171" : bankStatus.stale || !bankStatus.last ? "#fbbf24" : "#4ade80" }} />
                       <span className="truncate">
-                        {bankStatus.expired ? "Permiso del banco caducado · reconectar" : bankStatus.failed ? "Error al sincronizar con el banco" : bankStatus.last ? `Banco sincronizado ${fmtAgo(bankStatus.last)}` : "Banco sin sincronizar"}
+                        {bankStatus.expired ? "Permiso del banco caducado · reconectar" : bankStatus.failed ? `No se pudo sincronizar: ${bankStatus.motivo}${bankStatus.last ? ` · datos de ${fmtAgo(bankStatus.last)}` : ""}` : bankStatus.last ? `Banco sincronizado ${fmtAgo(bankStatus.last)}` : "Banco sin sincronizar"}
                       </span>
                     </button>
                   )}
@@ -2465,7 +2486,7 @@ function AppMain() {
           <Suspense fallback={<Cargando />}>
           {tab === "resumen" && agg && (
             <ResumenTab agg={agg} allAgg={allAgg} granularity={granularity} setGranularity={setGranularity} onDrill={setDrill} onPickMonth={onPickMonth}
-              outlierMovs={outlierMovs} recurring={recurring} monthlySpark={monthlySpark} saldoSerie={saldoSerie} momDelta={momDelta} alerts={alerts} cierre={cierre} onOpenPending={() => setPendingOpen(true)} onDismissAlert={dismissAlert} />
+              outlierMovs={outlierMovs} recurring={recurring} monthlySpark={monthlySpark} saldoSerie={saldoSerie} momDelta={momDelta} alerts={alerts} cierre={cierre && saldoInfo && cierre.saldoReal ? { ...cierre, saldoInfo } : cierre} onOpenPending={() => setPendingOpen(true)} onDismissAlert={dismissAlert} />
           )}
           {tab === "analisis" && agg && (
             <div className="space-y-4 anim-rise">
