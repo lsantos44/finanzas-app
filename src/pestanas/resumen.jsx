@@ -68,6 +68,16 @@ function CierreMesCard({ cierre, onDrill }) {
           {cierre.saldoNow != null
             ? <div className="text-2xl font-bold tracking-tight" style={{ ...tnum, color: cierre.saldoNow >= 0 ? C.ink : C.expense }}>{fmtE0(cierre.saldoNow)}</div>
             : <div className="text-sm text-slate-400">Sin datos de saldo</div>}
+          {/* De cuándo es: un saldo antiguo no se da por actual. */}
+          {cierre.saldoNow != null && cierre.saldoInfo?.leido > 0 && (
+            <div className="text-[11px]" style={{ ...tnum, color: cierre.saldoInfo.viejo || cierre.saldoInfo.fallo ? C.warn : C.muted }}>
+              {(() => {
+                const d = new Date(cierre.saldoInfo.leido), hoy = new Date();
+                const cuando = d.toDateString() === hoy.toDateString() ? `hoy ${d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}` : d.toLocaleDateString("es-ES", { day: "numeric", month: "short" }) + ` ${d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}`;
+                return `${cierre.saldoEstimado ? "Leído del banco " : "Del banco, "}${cuando}${cierre.saldoInfo.fallo ? " · no se ha podido actualizar" : cierre.saldoInfo.viejo ? " · sin actualizar" : ""}`;
+              })()}
+            </div>
+          )}
         </div>
       </div>
       {(cierre.topCats.length > 0 || cierre.subidas.length > 0) && (

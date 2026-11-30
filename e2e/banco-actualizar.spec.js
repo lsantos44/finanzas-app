@@ -48,3 +48,35 @@ test("si la red falla al sincronizar, no se marca el banco como fallido ni se bl
   expect(b.lastAuto ?? null).toBeNull();
   await expect(page.getByText("Error al sincronizar con el banco")).toHaveCount(0);
 });
+
+test("tras un fallo, al abrir se reintenta enseguida (sin esperar 12 h) y el saldo dice de cuándo es", async ({ page }) => {
+  let pedidas = 0;
+  await page.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === "/bank/transactions") { pedidas++; return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ movements: [{ bankId: "b9", date: "2026-11-29", amount: -10, concept: "PANADERIA", currency: "EUR" }] }) }); }
+    if (url.pathname === "/bank/balance") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ balances: [{ amount: 1234.56, currency: "EUR" }] }) });
+    return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ movements: [] }) });
+  });
+  await page.addInitScript((w) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    const hace = (h) => Date.now() - h * 3600000;
+    // Último intento automático hace 1 h, que falló por un corte (lo que dejaban las versiones anteriores).
+    localStorage.setItem("finz:bank:v1", JSON.stringify({ workerUrl: w, token: "t", auto: true, pending: null, lastAuto: hace(1), lastTry: hace(1),
+      connections: [{ id: "c1", aspsp: "Banco Ejemplo", sessionId: "s1", accountUid: "a1", lastNewest: "2026-11-20", lastSync: hace(30), lastError: "Load failed", lastErrorAt: hace(1), balance: 999, balanceRead: hace(30) }] }));
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [{ id: 1, date: "2026-11-03T12:00:00.000Z", concept: "MERCADONA", pattern: "MERCADONA", amount: -40, category: "Supermercado", confirmed: true }] }));
+  }, WORKER);
+  await page.goto("/");
+  await expect.poll(() => pedidas).toBe(1);
+  await expect(page.getByText(/Banco sincronizado/)).toBeVisible();
+  await expect(page.getByText(/1\.235\s?€/).first()).toBeVisible();
+  await expect(page.getByText(/Del banco, hoy \d{2}:\d{2}/)).toBeVisible();
+});
+
+test("si el banco falla de verdad, la cabecera dice por qué", async ({ page }) => {
+  await preparar(page, { banco: (route) => route.fulfill({ status: 502, headers: cors, body: JSON.stringify({ error: "Enable Banking: error interno" }) }) });
+  await page.goto("/");
+  await expect(page.getByText(/No se pudo sincronizar: fallo del banco o de tu servidor/)).toBeVisible();
+});
