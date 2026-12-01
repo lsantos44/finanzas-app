@@ -106,7 +106,10 @@ export function PuestaEnMarcha({ estado, acciones }) {
   const d = dispositivo();
   const pasos = [
     d.movil && { id: "instalar", titulo: "Instala la app en tu móvil", texto: "Como una app más, a un toque.", hecho: d.instalada, accion: "Cómo se hace", ir: acciones.instalar },
-    { id: "datos", titulo: "Trae tus movimientos", texto: "El archivo de tu banco (Excel o CSV) o conectando el banco.", hecho: estado.tieneDatos, accion: "Traer movimientos", ir: acciones.importar },
+    // Con el servidor listo (te han invitado, o ya lo montaste), lo cómodo es conectar el banco.
+    acciones.banco
+      ? { id: "datos", titulo: "Conecta tu banco", texto: "Tus movimientos entran solos, sin descargar nada. Un par de minutos.", hecho: estado.tieneDatos, accion: "Conectar mi banco", ir: acciones.banco, accion2: "o sube un archivo", ir2: acciones.importar }
+      : { id: "datos", titulo: "Trae tus movimientos", texto: "El archivo de tu banco (Excel o CSV) o conectando el banco.", hecho: estado.tieneDatos, accion: "Traer movimientos", ir: acciones.importar },
     { id: "revisar", titulo: "Enseña a la app lo que no conoce", texto: estado.pendientes ? `${estado.pendientes === 1 ? "1 movimiento espera" : `${estado.pendientes} movimientos esperan`} categoría: con cada uno aprende para la próxima vez.` : "Todo clasificado.", hecho: estado.tieneDatos && !estado.pendientes, accion: "Revisarlos", ir: acciones.pendientes },
     { id: "copia", titulo: "Pon tus datos a salvo", texto: "Una copia de seguridad o tu servidor privado: si cambias de móvil, no pierdes nada.", hecho: estado.aSalvo, accion: "Hacer una copia", ir: acciones.copia },
     { id: "ia", titulo: "Activa la ayuda de la IA", texto: "Reconoce comercios raros y responde preguntas sobre tus gastos.", hecho: estado.ia, accion: "Activarla", ir: acciones.ia, opcional: true },
@@ -164,6 +167,7 @@ export function PuestaEnMarcha({ estado, acciones }) {
                 <span className={`block text-sm font-medium ${p.hecho ? "text-slate-400 line-through" : ""}`}>{p.titulo}{p.opcional && <span className="ml-1.5 text-[10px] font-normal text-slate-400">opcional</span>}</span>
                 {!p.hecho && <span className="block text-xs text-slate-500">{p.texto}</span>}
                 {!p.hecho && p.ir && <button type="button" onClick={p.ir} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>{p.accion} <ChevronRight size={12} /></button>}
+                {!p.hecho && p.ir2 && <button type="button" onClick={p.ir2} className="ml-3 mt-1 text-xs text-slate-500 underline">{p.accion2}</button>}
               </span>
             </li>
           ))}
