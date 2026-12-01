@@ -27,9 +27,23 @@ function copiaSinConexion() {
   };
 }
 
+// Las mismas cabeceras de seguridad que la web real (public/_headers, bloque «/*») en `vite
+// preview`, que es lo que usan las pruebas: si algo choca con la CSP, sale en las pruebas.
+function cabecerasDeLaWeb() {
+  const out = {};
+  let dentro = false;
+  for (const l of readFileSync(new URL("./public/_headers", import.meta.url), "utf8").split("\n")) {
+    if (/^\S/.test(l) && !l.startsWith("#")) { dentro = l.trim() === "/*"; continue; }
+    const m = dentro && /^\s+([A-Za-z-]+):\s*(.+)$/.exec(l);
+    if (m && m[1] !== "Strict-Transport-Security") out[m[1]] = m[2].trim();
+  }
+  return out;
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), copiaSinConexion()],
   server: { open: true },
+  preview: { headers: cabecerasDeLaWeb() },
   // Marca de compilación: la app la muestra en Ajustes para poder distinguir "el arreglo no
   // funciona" de "el navegador sirve un build viejo" sin gastar despliegues en adivinar.
   define: {

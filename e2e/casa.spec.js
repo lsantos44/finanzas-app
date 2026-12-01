@@ -67,7 +67,7 @@ test("el dueño invita desde Ajustes y ve a la persona en la lista", async ({ pa
   const texto = await page.evaluate(() => navigator.clipboard.readText());
   expect(texto).toMatch(/#invitacion=/);
   await page.getByRole("button", { name: "Hecho" }).click();
-  await expect(page.getByText("Invitación sin abrir todavía")).toBeVisible();
+  await expect(page.getByText(/Invitación sin abrir · caduca/)).toBeVisible();
 });
 
 test("la invitada empieza con su copia cifrada y entra después desde otro dispositivo", async ({ browser }) => {
@@ -120,5 +120,5 @@ test("una invitación ya usada lo dice claro", async ({ page }) => {
   await page.route(WORKER + "/**", s.ruta);
   await page.goto("/#invitacion=" + inv);
   await page.getByRole("button", { name: "Empezar" }).click();
-  await expect(page.getByText(/ya se usó o la han retirado/)).toBeVisible();
+  await expect(page.getByText(/ya se usó, ha caducado/)).toBeVisible();
 });

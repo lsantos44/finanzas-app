@@ -5,11 +5,13 @@
 #   son direcciones de cada persona; por eso no se puede cerrar más.
 # - frame-ancestors 'none': nadie puede meter la app dentro de otra página para engañarte.
 # - Las fuentes se sirven desde aquí: ninguna visita avisa a Google ni a nadie más.
+# - Trusted Types (require-trusted-types-for): el navegador no deja convertir texto en HTML ni
+#   cargar scripts de fuera (ver src/tipos-confiables.js).
 # - Strict-Transport-Security: el navegador recuerda usar siempre https en este dominio.
 # - Referrer-Policy no-referrer: ninguna dirección de la app (con ?bank_session o similares) se
 #   filtra a otras webs al pulsar un enlace.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; trusted-types default
   Strict-Transport-Security: max-age=31536000
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff

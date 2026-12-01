@@ -868,7 +868,7 @@ function AppMain() {
       // Lo primero, cambiar la contraseña de la invitación por una que solo conoce este móvil.
       const r = await fetch(inv.u + "/miembros/renovar", { method: "POST", headers: { Authorization: "Bearer " + inv.t } });
       const d = await r.json().catch(() => ({}));
-      if (r.status === 401) return { ok: false, text: "Esta invitación ya se usó o la han retirado. Pide una nueva a quien te invitó." };
+      if (r.status === 401) return { ok: false, text: "Esta invitación ya se usó, ha caducado (vale 72 horas) o la han retirado. Pide una nueva a quien te invitó." };
       if (!r.ok || !d.token) return { ok: false, text: "No se pudo empezar: " + (d.error || "el servidor devolvió " + r.status) + "." };
       token = d.token;
     } catch (e) { return { ok: false, text: "No se pudo contactar con el servidor: " + e.message }; }
@@ -1071,7 +1071,7 @@ function AppMain() {
 
   // Salida hacia el banco. `reconnectId` marca que volvemos a autorizar una conexión que ya
   // existe (renovar permiso) en vez de dar de alta otra.
-  const bankStartAuth = useCallback((aspsp, country, reconnectId, psu) => {
+  const bankStartAuth = useCallback(async (aspsp, country, reconnectId, psu) => {
     const url = bankBase();
     if (!url) { setBankMsg({ kind: "err", text: "Pon la URL del servidor (tu Worker)." }); return; }
     if (!aspsp) { setBankMsg({ kind: "err", text: "Elige un banco de la lista." }); return; }
@@ -1082,6 +1082,18 @@ function AppMain() {
     // `nonce`: código de un solo uso que el backend devuelve al volver (&n=). Solo una vuelta con
     // ese código es la que pediste; un enlace ?bank_session= que te manden no lo tiene.
     const nonce = b64u(crypto.getRandomValues(new Uint8Array(16)));
+    // El servidor solo deja empezar con un código que la app le ha registrado antes con tu
+    // contraseña: así nadie puede usar tu cuenta de Enable Banking con solo saber la dirección.
+    // Un servidor sin actualizar no conoce /bank/inicio (404): se sigue como antes.
+    try {
+      const r = await fetch(url + "/bank/inicio", { method: "POST", headers: { ...bankHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ nonce }) });
+      if (!r.ok && r.status !== 404 && r.status !== 405) {
+        const d = await r.json().catch(() => ({}));
+        const text = r.status === 401 ? "Tu servidor no acepta la contraseña guardada en este dispositivo. Revísala en Ajustes → Banco." : "No se pudo empezar la conexión con el banco: " + (d.error || "el servidor devolvió " + r.status);
+        setBankMsg({ kind: "err", text });
+        return { error: text };
+      }
+    } catch (e) { const text = "No se pudo contactar con tu servidor: " + e.message; setBankMsg({ kind: "err", text }); return { error: text }; }
     const next = { ...loadBank(), pending: { aspsp, country: cty, reconnectId: reconnectId || null, psu: psu || "", at: Date.now(), nonce } };
     saveBank(next);
     setBankCfg(next);
@@ -2632,7 +2644,7 @@ function AppMain() {
         try { window.history.replaceState({}, "", window.location.pathname); } catch { /* noop */ }
       }} />}
       {conectarOpen && <ConectarBanco pedir={pedirServidor} invitada={!!leerLlave()} yaConectados={(bankCfg.connections || []).map((c) => c.aspsp)}
-        onIr={(aspsp, pais, psu) => { setConectarOpen(false); bankStartAuth(aspsp, pais, null, psu); }} onClose={() => setConectarOpen(false)} />}
+        onIr={async (aspsp, pais, psu) => { setConectarOpen(false); const r = await bankStartAuth(aspsp, pais, null, psu); if (r?.error) setError(r.error); }} onClose={() => setConectarOpen(false)} />}
       {conectado && <BancoConectado banco={conectado.banco} cuentas={conectado.cuentas || []} eligiendo={!!conectado.eligiendo} ocupado={bankBusy} msg={bankMsg}
         onElegir={(uid) => {
           const a = (conectado.cuentas || []).find((x) => x.uid === uid);

@@ -76,7 +76,7 @@ export function PersonasDeCasa({ workerUrl, token }) {
             <li key={m.id} className="flex items-center gap-2 px-3 py-2">
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-slate-800">{m.nombre}</span>
-                <span className="block text-[11px] text-slate-500">{m.usado ? `Activa · último uso ${fmtCuando(m.usado)}` : "Invitación sin abrir todavía"}</span>
+                <span className="block text-[11px]" style={{ color: m.caducada ? C.warn : undefined }}>{m.usado ? <span className="text-slate-500">Activa · último uso {fmtCuando(m.usado)}</span> : m.caducada ? "Invitación caducada (72 h sin abrir): quítala y vuelve a invitarla" : <span className="text-slate-500">Invitación sin abrir · caduca a las 72 horas</span>}</span>
               </span>
               <button type="button" onClick={() => quitar(m)} disabled={busy} aria-label={`Quitar a ${m.nombre}`}
                 className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Trash2 size={14} /></button>
@@ -87,7 +87,7 @@ export function PersonasDeCasa({ workerUrl, token }) {
       {nueva ? (
         <div className="mt-2 rounded-xl border p-3" style={{ borderColor: C.line, background: C.surfaceAlt }}>
           <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700"><Check size={15} /> Invitación para {nueva.nombre} lista</p>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">Mándasela y que la abra en <strong>su</strong> móvil. Vale una sola vez: al abrirla, su móvil cambia la contraseña y el enlace deja de servir. Esta es la única vez que la verás.</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">Mándasela y que la abra en <strong>su</strong> móvil. Vale una sola vez y caduca si no la abre en 72 horas. Mándasela por un canal privado (WhatsApp o email a ella, no a un grupo). Esta es la única vez que la verás.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {typeof navigator !== "undefined" && navigator.share && <Btn size="sm" kind="primary" onClick={compartir}>Compartir…</Btn>}
             <Btn size="sm" kind={typeof navigator !== "undefined" && navigator.share ? "secondary" : "primary"} onClick={copiar}>Copiar invitación</Btn>
