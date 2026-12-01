@@ -114,7 +114,7 @@ test("la pestaña Inversiones valora, agrupa, resuelve ISIN y abre el detalle", 
   await page.keyboard.press("Escape");
   // Resumen ya no repite las inversiones (tienen su pestaña).
   await page.getByRole("button", { name: "Resumen", exact: true }).click();
-  await expect(page.getByText("Ganas en total")).toHaveCount(0);
+  await expect(page.getByText("G/P total")).toHaveCount(0);
 });
 
 test("«¿Por qué se ha movido?»: la IA recibe nombres y %, nunca importes", async ({ page }) => {
