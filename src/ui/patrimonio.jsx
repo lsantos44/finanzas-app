@@ -1,4 +1,4 @@
-import { C, fmtE0, tipoActivo, tnum } from "../core.js";
+import { C, fmtE0, nombreActivo, tipoActivo, tnum } from "../core.js";
 import { analizarInversiones } from "../inversiones.js";
 import { deudaEn, estadoPrestamo, mesAnio, simularAmortizacion } from "../prestamo.js";
 import { Card } from "./comunes.jsx";
@@ -87,7 +87,7 @@ function Linea({ puntos }) {
   );
 }
 
-function Hipoteca({ asset, e, movs }) {
+export function Hipoteca({ asset, e, movs, sinTitulo }) {
   const [extra, setExtra] = useState(10000);
   const sim = useMemo(() => simularAmortizacion(e, extra), [e, extra]);
   // El último cargo de la cuota en tu banco, para comprobar que la app va al día.
@@ -100,7 +100,7 @@ function Hipoteca({ asset, e, movs }) {
   return (
     <div className="rounded-xl border p-3" style={{ borderColor: C.line }}>
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold">{asset.emoji} Hipoteca · {asset.name}</h3>
+        <h3 className="text-sm font-semibold">{sinTitulo ? "Hipoteca" : <>{asset.emoji} Hipoteca · {nombreActivo(asset)}</>}</h3>
         <span className="text-xs text-slate-500" style={tnum}>cuota {e.pagadas} de {e.plazo}</span>
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full" style={{ background: C.surfaceAlt }} role="img" aria-label={`Devuelto el ${pct(e.pctAmortizado, 1)} del capital`}>
@@ -114,14 +114,14 @@ function Hipoteca({ asset, e, movs }) {
       </div>
 
       <div className="mt-3">
-        <p className="text-xs text-slate-600" style={tnum}>De tu próxima cuota de {fmtE0(e.cuota)}: <strong style={{ color: C.expense }}>{fmtE0(inter)} son intereses</strong> y <strong style={{ color: C.income }}>{fmtE0(cap)} van a tu casa</strong>.</p>
+        <p className="text-xs text-slate-600" style={tnum}>De tu próxima cuota de {fmtE0(e.cuota)}: <strong style={{ color: C.expense }}>{fmtE0(inter)} son intereses</strong> y <strong style={{ color: C.income }}>{fmtE0(cap)} bajan tu deuda</strong>.</p>
         <div className="mt-1 flex h-2 overflow-hidden rounded-full">
           <div style={{ width: `${(inter / e.cuota) * 100}%`, background: C.expense, opacity: 0.7 }} />
           <div style={{ width: `${(cap / e.cuota) * 100}%`, background: C.income }} />
         </div>
         {e.cruce
-          ? <p className="mt-1.5 text-xs text-slate-600">🎯 En <strong>{mesAnio(e.cruce.fecha)}</strong> (cuota {e.cruce.cuota}) empezarás a pagar más capital que intereses. Desde ahí, cada mes te quedas con más casa.</p>
-          : <p className="mt-1.5 text-xs text-slate-600">✅ Ya pagas más capital que intereses: cada mes te quedas con más casa.</p>}
+          ? <p className="mt-1.5 text-xs text-slate-600">🎯 En <strong>{mesAnio(e.cruce.fecha)}</strong> (cuota {e.cruce.cuota}) empezarás a pagar más capital que intereses. Desde ahí, cada mes es más tuya.</p>
+          : <p className="mt-1.5 text-xs text-slate-600">✅ Ya pagas más capital que intereses: cada mes es más tuya.</p>}
       </div>
 
       <p className="mt-2 text-xs text-slate-600" style={tnum}>En intereses llevas <strong>{fmtE0(e.interesesPagados)}</strong> y te quedan <strong>{fmtE0(e.interesesRestantes)}</strong>: en total, {fmtE0(e.interesesTotales)}, el {pct(e.interesesTotales / e.capital)} de lo que pediste.</p>
@@ -213,7 +213,22 @@ export function PatrimonioCard({ assets, inversiones, movs, saldo, saldoSerie, o
         </ul>
       )}
 
-      {p.prestamos.length > 0 && <div className="mt-3 space-y-2">{p.prestamos.map(({ asset, e }) => <Hipoteca key={asset.id || asset.name} asset={asset} e={e} movs={movs} />)}</div>}
+      {/* Las hipotecas, en una línea cada una: el detalle está en la ficha del activo. */}
+      {p.prestamos.length > 0 && (
+        <div className="mt-2 space-y-1">
+          {p.prestamos.map(({ asset, e }) => (
+            <button key={asset.id || asset.name} type="button" onClick={() => onIr?.("activos")} className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ ...tnum, borderColor: C.line }}>
+              <span className="text-lg">{asset.emoji}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">Hipoteca · {nombreActivo(asset)}</span>
+                <span className="block text-[11px] text-slate-500">{e.quedan ? `Te quedan ${fmtE0(e.deuda)} · termina en ${mesAnio(e.fin)} · cuota ${e.pagadas} de ${e.plazo}` : "Pagada"}</span>
+              </span>
+              <span className="text-[11px] font-medium" style={{ color: C.accent }}>Ver</span>
+              <ChevronRight size={14} className="shrink-0 text-slate-300" />
+            </button>
+          ))}
+        </div>
+      )}
       {p.prestamos.length === 0 && (
         <p className="mt-2 text-[11px] text-slate-500">¿Tienes hipoteca o un préstamo? Añádelo en la ficha del activo (Activos → ✏️) y verás cuánto te queda, lo que pagas en intereses y qué pasaría si amortizas.</p>
       )}

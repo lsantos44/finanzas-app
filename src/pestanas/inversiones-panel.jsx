@@ -17,14 +17,62 @@ import { useMemo, useState } from "react";
    - Frente al mercado: el mismo dinero, los mismos días, en un índice.
    Las fórmulas están en src/inversiones.js (resultadoPeriodo, curvaReferencia). */
 
+// «1D» es el último día de cada producto, con su propio precio: las acciones cotizan cada día y
+// los fondos publican su valor con 1–2 días de retraso, así que no es una línea, es una lista.
+const ANIO = new Date().getFullYear();
 export const PERIODOS = [
-  { v: "1s", l: "1S", largo: "esta semana", dias: 7 },
+  { v: "1d", l: "1D", largo: "su último día", dias: 1 },
+  { v: "1s", l: "1S", largo: "la última semana", dias: 7 },
   { v: "1m", l: "1M", largo: "el último mes", dias: 30 },
   { v: "3m", l: "3M", largo: "los últimos 3 meses", dias: 91 },
-  { v: "ytd", l: "Año", largo: "lo que va de año" },
-  { v: "1a", l: "1A", largo: "el último año", dias: 365 },
-  { v: "max", l: "Total", largo: "en total" },
+  { v: "ytd", l: String(ANIO), largo: `${ANIO} (desde el 1 de enero)` },
+  { v: "1a", l: "12M", largo: "los últimos 12 meses", dias: 365 },
+  { v: "max", l: "Todo", largo: "en total" },
 ];
+
+/* De qué día es cada precio. Lo que más confunde: ver juntos el cierre de hoy de una acción y el
+   valor de hace dos días de un fondo. */
+const diaSemana = (f) => (f ? new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }).replace(",", "") : "");
+const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export function cuandoEs(f) {
+  if (!f.fechaPrecio) return "sin precio";
+  if (f.fechaPrecio === hoyIso()) return f.mercado ? `hoy ${new Date(f.mercado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}` : "hoy";
+  return diaSemana(f.fechaPrecio);
+}
+export function LineaFechas({ filas }) {
+  const acc = filas.filter((f) => f.p.tipo === "accion" && f.fechaPrecio), fon = filas.filter((f) => f.p.tipo !== "accion" && f.fechaPrecio);
+  const ult = (xs) => xs.reduce((m, f) => (!m || f.fechaPrecio > m.fechaPrecio || (f.fechaPrecio === m.fechaPrecio && (f.mercado || 0) > (m.mercado || 0)) ? f : m), null);
+  const partes = [];
+  if (acc.length) partes.push(`acciones y ETF: ${cuandoEs(ult(acc))}`);
+  if (fon.length) { const f = ult(fon); partes.push(`fondos: ${cuandoEs(f)}${f.fechaPrecio !== hoyIso() ? " (publican su valor con 1–2 días de retraso)" : ""}`); }
+  if (!partes.length) return null;
+  return <p className="mt-1 text-[11px] leading-snug text-slate-500">Precios de {partes.join(" · ")}</p>;
+}
+
+/* 1D: cada producto con su último día, del que más se movió al que menos. */
+function UltimoDia({ filas, onAbrir }) {
+  const fs = filas.filter((f) => f.hoy != null).sort((x, y) => Math.abs(y.hoy) - Math.abs(x.hoy));
+  const max = Math.max(1, ...fs.map((f) => Math.abs(f.hoy)));
+  if (!fs.length) return <p className="py-6 text-center text-sm text-slate-500">Aún no hay dos precios seguidos para comparar.</p>;
+  return (
+    <ul className="max-h-[200px] space-y-1 overflow-y-auto pr-1 text-sm" aria-label="Lo que se movió cada producto en su último día">
+      {fs.map((f) => (
+        <li key={f.p.id}>
+          <button type="button" onClick={() => onAbrir?.(f.p.id)} className="w-full rounded-lg px-1 py-1 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={tnum}>
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="min-w-0 truncate">{f.p.nombre}</span>
+              <span className="shrink-0 font-medium" style={{ color: colorDe(f.hoy) }}>{eur0(f.hoy)} · {pct(f.hoyPct, true, 1)}</span>
+            </span>
+            <span className="mt-0.5 flex items-center gap-2">
+              <span className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: C.surfaceAlt }}><span className="block h-full rounded-full" style={{ width: `${(Math.abs(f.hoy) / max) * 100}%`, background: colorDe(f.hoy) }} /></span>
+              <span className="w-24 shrink-0 text-right text-[10px] text-slate-400">{cuandoEs(f)}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 const REF_KEY = "finz:inv-referencia";
 const leerRef = () => { try { const v = localStorage.getItem(REF_KEY); return v === "" ? "" : v || REFERENCIAS[0].simbolo; } catch { return REFERENCIAS[0].simbolo; } };
 const guardarRef = (v) => { try { localStorage.setItem(REF_KEY, v); } catch { /* solo es una preferencia */ } };
@@ -72,12 +120,17 @@ export function usePeriodo(a, ids, periodo) {
 export const textoPeriodo = (per, periodo) => {
   const p = PERIODOS.find((x) => x.v === periodo);
   if (periodo === "max") return "en total (valor hoy − lo invertido)";
+  if (periodo === "1d") return "en su último día";
   if (per.entraDespues) return `desde que entraste (${fechaCorta(per.desde)})`;
   return `en ${p.largo}`;
 };
 
 /* ---------- La tarjeta principal: valor, resultado del periodo y el gráfico ---------- */
-export function Panel({ a, ids, nombre, periodo, setPeriodo, referencia, setReferencia, cifras, accion, vacio }) {
+export function Panel({ a, ids, nombre, periodo, setPeriodo, referencia, setReferencia, cifras, accion, vacio, onAbrir }) {
+  const dia = periodo === "1d";
+  const filasSel = useMemo(() => a.filas.filter((f) => ids.includes(f.p.id)), [a.filas, ids.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hoySel = filasSel.reduce((t, f) => t + (f.hoy || 0), 0);
+  const valorSel = filasSel.reduce((t, f) => t + (f.valor || 0), 0);
   const [sobre, setSobre] = useState(null); // índice del día que señalas en el gráfico
   const per = usePeriodo(a, ids, periodo);
   const ref = useMemo(() => (referencia ? curvaReferencia(per.serie, per.idsG, a.contribuciones, a.datos, referencia, per.i0 < 0) : null), [per.serie, per.i0, per.idsG.join(), referencia, a]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -95,13 +148,13 @@ export function Panel({ a, ids, nombre, periodo, setPeriodo, referencia, setRefe
     return out;
   }, [per, resRef, off]);
 
-  const h = sobre != null ? datos.find((x) => x.i === sobre) : null;
-  const gan = h ? per.res.g[h.i - off] : per.res.ganancia;
-  const ganPct = h ? per.res.r[h.i - off] : per.res.pct;
+  const h = !dia && sobre != null ? datos.find((x) => x.i === sobre) : null;
+  const gan = dia ? hoySel : h ? per.res.g[h.i - off] : per.res.ganancia;
+  const ganPct = dia ? (valorSel - hoySel ? hoySel / (valorSel - hoySel) : null) : h ? per.res.r[h.i - off] : per.res.pct;
   const gRef = h ? h.ref : resRef?.ganancia;
-  const valor = h ? h.v : per.curva.V[per.curva.V.length - 1] || 0;
+  const valor = dia ? valorSel : h ? h.v : per.curva.V[per.curva.V.length - 1] || 0;
   const color = colorDe(per.res.ganancia);
-  const corto = per.puntos < 4;
+  const corto = dia || per.puntos < 4;
   const mover = (st) => setSobre(st?.activePayload?.[0]?.payload?.i ?? null);
   const dif = gan != null && gRef != null ? gan - gRef : null;
 
@@ -112,8 +165,9 @@ export function Panel({ a, ids, nombre, periodo, setPeriodo, referencia, setRefe
           <div className="truncate text-xs font-medium text-slate-500">{nombre}{h ? ` · ${fechaLarga(h.d)}` : ""}</div>
           <div className="text-3xl font-semibold tracking-tight" style={tnum}>{fmtE0(valor)}</div>
           <div className="mt-0.5 text-sm font-medium" style={{ ...tnum, color: colorDe(gan) }}>
-            {eur0(gan)} ({pct(ganPct)}) <span className="font-normal text-slate-500">{h ? "hasta ese día" : textoPeriodo(per, periodo)}</span>
+            {eur0(gan)} ({pct(ganPct)}) <span className="font-normal text-slate-500">{dia ? "en el último día de cada uno" : h ? "hasta ese día" : textoPeriodo(per, periodo)}</span>
           </div>
+          {!h && <LineaFechas filas={filasSel} />}
         </div>
         {accion}
       </div>
@@ -134,8 +188,8 @@ export function Panel({ a, ids, nombre, periodo, setPeriodo, referencia, setRefe
         </div>
       )}
 
-      <div className="mt-3" style={{ height: 200 }} onMouseLeave={() => setSobre(null)}>
-        {corto ? vacio : (
+      <div className="mt-3" style={{ height: dia ? "auto" : 200, minHeight: dia ? 0 : 200 }} onMouseLeave={() => setSobre(null)}>
+        {dia ? <UltimoDia filas={filasSel} onAbrir={onAbrir} /> : corto ? vacio : (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={datos} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} onMouseMove={mover} onTouchMove={mover} onMouseLeave={() => setSobre(null)} onTouchEnd={() => setSobre(null)}>
               <defs>
@@ -229,6 +283,13 @@ export function Reparto({ filas, datos, onAbrir }) {
 export function QueHaMovido({ a, partes, periodo, onElegir, ai, aiOn, filasPorId, control, volver }) {
   const per = usePeriodo(a, partes.flatMap((x) => x.ids), periodo);
   const filas = useMemo(() => partes.map((x) => {
+    if (periodo === "1d") {
+      // Último día de cada producto, con su propio precio (no el de la serie común, que en los
+      // fondos repite el último valor publicado).
+      const fs = a.filas.filter((f) => x.ids.includes(f.p.id));
+      const g = fs.reduce((t, f) => t + (f.hoy || 0), 0), v = fs.reduce((t, f) => t + (f.valor || 0), 0);
+      return { ...x, g, r: v - g ? g / (v - g) : null, sinCoste: false, desde: null };
+    }
     const idsG = idsConCoste(a, x.ids, per.i0);
     const c = curvaDe(a.serie, idsG, per.i0 < 0);
     const r = resultadoPeriodo(c, per.i0);
@@ -237,7 +298,7 @@ export function QueHaMovido({ a, partes, periodo, onElegir, ai, aiOn, filasPorId
     while (iE < a.serie.length - 1 && !(c.V[iE] > 0)) iE++;
     const desde = per.i0 >= 0 && !(c.V[per.i0] > 0) ? a.serie[iE]?.d : null;
     return { ...x, g: r.ganancia ?? 0, r: idsG.length ? r.pct : null, sinCoste: !idsG.length, desde };
-  }).sort((x, y) => y.g - x.g), [partes, a.serie, per.i0]); // eslint-disable-line react-hooks/exhaustive-deps
+  }).sort((x, y) => y.g - x.g), [partes, a.serie, a.filas, per.i0, periodo]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!filas.length) return null;
   const max = Math.max(...filas.map((x) => Math.abs(x.g)), 1);
   const total = per.res.ganancia;

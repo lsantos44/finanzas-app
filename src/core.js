@@ -107,6 +107,8 @@ function tipoActivo(a) {
   if (a?.emoji === "🐾" || /\b(perro|gato|mascota)\b/.test(n)) return "mascota";
   return "otro";
 }
+// Nombre para enseñar: el del activo y, si tiene, su apodo o dirección entre paréntesis.
+const nombreActivo = (a) => (a?.detalle ? `${a.name} (${a.detalle})` : a?.name || "");
 const GROUP_EMOJI = ["🏃", "✈️", "🎉", "🎄", "💍", "🍼", "🏖️", "🎓", "🏡", "🎮", "📸", "🎁", "⚽", "🚴", "🏔️", "🛠️"];
 
 /* ============================================================
@@ -4046,6 +4048,7 @@ export {
   spreadsheetToRows,
   stripAccents,
   tipoActivo,
+  nombreActivo,
   tnum,
   toDateInput,
   toEsNum,

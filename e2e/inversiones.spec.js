@@ -64,10 +64,16 @@ test("la pestaña Inversiones valora, agrupa, resuelve ISIN y abre el detalle", 
   await expect(page.getByText(/-105\s?€/).first()).toBeVisible();
   await expect(page.getByText(/-10,5\d\s?%/).first()).toBeVisible();
   // «Total» = la plusvalía (valor − invertido); un periodo cuenta desde que entraste si fue después.
-  await page.getByRole("button", { name: "Total", exact: true }).click();
+  await page.getByRole("button", { name: "Todo", exact: true }).click();
   await expect(page.getByText(/en total \(valor hoy − lo invertido\)/).first()).toBeVisible();
-  await page.getByRole("button", { name: "1A", exact: true }).click();
+  await page.getByRole("button", { name: "12M", exact: true }).click();
   await expect(page.getByText(/desde que entraste \(10 feb\)/).first()).toBeVisible();
+  // 1D: cada producto en su último día, con la fecha de su precio.
+  await page.getByRole("button", { name: "1D", exact: true }).click();
+  await expect(page.getByText("en el último día de cada uno").first()).toBeVisible();
+  await expect(page.getByText(/^Precios de /).first()).toBeVisible();
+  await expect(page.getByRole("list", { name: /último día/ })).toBeVisible();
+  await page.getByRole("button", { name: "12M", exact: true }).click();
   await page.getByLabel("Producto").selectOption("cohr");
   // Frente al mercado, en la misma tarjeta: el mismo dinero en MSCI World.
   await expect(page.getByLabel("Comparar con")).toHaveValue("IWDA.AS");
@@ -138,7 +144,7 @@ test("captura visual (solo con CAPTURAS)", async ({ page }) => {
   await page.waitForTimeout(800);
   const dir = process.env.CAPTURAS;
   await page.screenshot({ path: `${dir}/tab-${test.info().project.name}.png`, fullPage: true });
-  await page.getByRole("button", { name: "Total", exact: true }).click();
+  await page.getByRole("button", { name: "Todo", exact: true }).click();
   await page.waitForTimeout(300);
   await page.getByRole("combobox", { name: "Plataforma" }).selectOption("Bróker");
   await page.waitForTimeout(400);
