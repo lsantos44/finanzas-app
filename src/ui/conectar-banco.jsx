@@ -1,0 +1,165 @@
+import { C } from "../core.js";
+import { Btn, Modal } from "./comunes.jsx";
+import { Check, ChevronLeft, Loader2, Lock, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+/* Conectar un banco cuando el servidor ya está listo (lo normal: quien lo instaló ya lo hizo, o
+   te han invitado). Tres pasos y nada técnico: cuál es tu banco → qué va a pasar → ir. Al volver,
+   «BancoConectado» elige las cuentas y baja los movimientos. El asistente largo queda para montar
+   el servidor. */
+
+// Los más habituales en España, para no tener que buscar (se enseñan solo si están en la lista).
+const HABITUALES = ["Santander", "BBVA", "CaixaBank", "ING", "Banco Sabadell", "Bankinter", "Openbank", "Unicaja", "Kutxabank", "ABANCA", "Ibercaja", "Cajamar", "Revolut", "N26", "Imagin"];
+// Algunos bancos «españoles» están dados de alta en su país de origen (Revolut en Lituania).
+const PAISES = [["ES", "España"], ["LT", "Lituania (Revolut)"], ["PT", "Portugal"], ["FR", "Francia"], ["DE", "Alemania (N26…)"], ["IT", "Italia"], ["NL", "Países Bajos"], ["BE", "Bélgica"], ["IE", "Irlanda"], ["LU", "Luxemburgo (PayPal)"], ["AT", "Austria"], ["FI", "Finlandia"]];
+const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+export function ConectarBanco({ pedir, onIr, onClose, invitada, yaConectados = [] }) {
+  const [bancos, setBancos] = useState(null); // null = cargando
+  const [error, setError] = useState(null);
+  const [q, setQ] = useState("");
+  const [banco, setBanco] = useState(null);
+  const [ficha, setFicha] = useState(null);
+  const [psu, setPsu] = useState("personal");
+  const [pais, setPais] = useState("ES");
+  useEffect(() => {
+    let vivo = true;
+    setBancos(null); setError(null);
+    pedir(`/bank/aspsps?country=${pais}`).then((d) => {
+      const list = Array.isArray(d) ? d : d.aspsps || [];
+      if (vivo) setBancos([...new Set(list.map((a) => a.name).filter(Boolean))].sort((x, y) => x.localeCompare(y, "es")));
+    }).catch((e) => vivo && setError(e.message));
+    return () => { vivo = false; };
+  }, [pedir, pais]);
+  const elegir = (b) => {
+    setBanco(b); setFicha(null); setPsu("personal");
+    pedir(`/bank/aspsp?name=${encodeURIComponent(b)}&country=${pais}`).then((f) => {
+      setFicha(f);
+      const tipos = Array.isArray(f?.psu_types) ? f.psu_types : [];
+      if (tipos.length === 1) setPsu(tipos[0]);
+    }).catch(() => setFicha({}));
+  };
+  const habituales = useMemo(() => (bancos || []).filter((b) => HABITUALES.some((h) => norm(b) === norm(h) || norm(b).startsWith(norm(h) + " "))).slice(0, 12), [bancos]);
+  const filtrados = useMemo(() => (q.trim() ? (bancos || []).filter((b) => norm(b).includes(norm(q.trim()))).slice(0, 30) : []), [bancos, q]);
+  const ambos = Array.isArray(ficha?.psu_types) && ficha.psu_types.includes("personal") && ficha.psu_types.includes("business");
+  const chip = "rounded-full border px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500";
+
+  if (banco) {
+    return (
+      <Modal title={`Conectar ${banco}`} onClose={onClose}
+        footer={<div className="flex w-full items-center justify-between gap-2">
+          <Btn onClick={() => setBanco(null)}><ChevronLeft size={14} /> Otro banco</Btn>
+          <Btn kind="primary" onClick={() => onIr(banco, pais, psu)} disabled={!ficha}>{ficha ? `Ir a ${banco}` : "Un momento…"}</Btn>
+        </div>}>
+        <div className="space-y-4 text-sm text-slate-600">
+          <ol className="space-y-3">
+            {[
+              [`Te llevamos a ${banco}`, "Su web o su app, la de siempre."],
+              ["Entra como siempre y acepta", "Das permiso para leer tus movimientos y tu saldo. Solo leer: nadie puede mover tu dinero. Dura hasta 6 meses, según el banco; antes de que caduque, la app te avisa."],
+              ["Vuelves a la app", "Eliges qué cuentas seguir y tus movimientos empiezan a llegar. A partir de ahí entran solos cada pocas horas."],
+            ].map(([t, d], i) => (
+              <li key={t} className="flex gap-3">
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white" style={{ background: C.accent }}>{i + 1}</span>
+                <span><span className="block font-medium text-slate-800">{t}</span><span className="text-xs text-slate-500">{d}</span></span>
+              </li>
+            ))}
+          </ol>
+          {ambos && (
+            <div>
+              <p className="text-xs font-medium text-slate-600">¿De quién son las cuentas?</p>
+              <div className="mt-1.5 flex gap-2" role="group" aria-label="Tipo de cuenta">
+                {[["personal", "Mías (particular)"], ["business", "De una empresa"]].map(([v, l]) => (
+                  <button key={v} type="button" aria-pressed={psu === v} onClick={() => setPsu(v)} className={chip}
+                    style={psu === v ? { borderColor: C.accent, background: C.accentSoft, color: C.accent } : { borderColor: C.line }}>{l}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          <p className="flex items-start gap-2 rounded-xl p-3 text-xs" style={{ background: C.surfaceAlt }}>
+            <Lock size={14} className="mt-0.5 shrink-0" style={{ color: C.accent }} />
+            <span>Tus claves del banco no pasan por la app: las escribes en {banco}. La conexión la hace Enable Banking, un proveedor autorizado en la UE para leer cuentas (PSD2).</span>
+          </p>
+          <p className="text-xs text-slate-500">En el iPhone, si el banco te abre su app para confirmar, al terminar vuelve a esta app (no a Safari).</p>
+          {invitada && (
+            <p className="rounded-xl p-3 text-xs" style={{ background: C.warnSoft, color: C.warn }}>
+              Si al volver no llegan movimientos, pide a quien te invitó que vincule tus cuentas una vez en su panel de Enable Banking (es un permiso que su cuenta exige para cada persona).
+            </p>
+          )}
+        </div>
+      </Modal>
+    );
+  }
+  return (
+    <Modal title="Conectar tu banco" subtitle="¿Cuál es tu banco?" onClose={onClose}>
+      <div className="space-y-3">
+        <div className="flex gap-2">
+        <label className="relative block min-w-0 flex-1">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca tu banco" aria-label="Buscar banco" autoCapitalize="off" autoCorrect="off"
+            className="w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
+        </label>
+        <select value={pais} onChange={(e) => { setPais(e.target.value); setQ(""); }} aria-label="País del banco"
+          className="w-24 shrink-0 rounded-xl border bg-white px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }}>
+          {PAISES.map(([v, l]) => <option key={v} value={v}>{v === "ES" ? "🇪🇸 España" : l}</option>)}
+        </select>
+        </div>
+        {error && <p className="text-sm text-rose-700">No he podido traer la lista de bancos: {error}. Inténtalo en un rato.</p>}
+        {!bancos && !error && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={15} className="animate-spin" /> Cargando bancos…</p>}
+        {q.trim() ? (
+          <ul className="max-h-72 divide-y overflow-y-auto rounded-xl border" style={{ borderColor: C.line }}>
+            {filtrados.length === 0 && bancos && <li className="px-3 py-3 text-sm text-slate-500">No encuentro «{q}». Prueba con otro nombre (por ejemplo, el de su grupo).</li>}
+            {filtrados.map((b) => (
+              <li key={b}><button type="button" onClick={() => elegir(b)} className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
+                {b}{yaConectados.includes(b) && <span className="text-[11px] text-emerald-700"><Check size={12} className="inline" /> ya conectado</span>}
+              </button></li>
+            ))}
+          </ul>
+        ) : habituales.length > 0 && (
+          <div>
+            <p className="mb-1.5 text-xs text-slate-500">Los más habituales</p>
+            <div className="flex flex-wrap gap-2">
+              {habituales.map((b) => (
+                <button key={b} type="button" onClick={() => elegir(b)} className={chip} style={{ borderColor: C.line }}>
+                  {b}{yaConectados.includes(b) && <Check size={12} className="ml-1 inline text-emerald-600" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* Al volver del banco: qué cuentas seguir (si hay varias) y cómo va la descarga. */
+export function BancoConectado({ banco, cuentas, eligiendo, ocupado, msg, onElegir, onClose }) {
+  const [sel, setSel] = useState("");
+  return (
+    <Modal title={`${banco || "Tu banco"} conectado`} onClose={onClose}
+      footer={eligiendo
+        ? <Btn kind="primary" onClick={() => onElegir(sel)}>Seguir {sel ? "esta cuenta" : "todas"}</Btn>
+        : <Btn kind="primary" onClick={onClose} disabled={ocupado}>{ocupado ? "Un momento…" : "Ver mis movimientos"}</Btn>}>
+      <div className="space-y-3 text-sm text-slate-600">
+        <p className="flex items-center gap-2 font-medium text-emerald-700"><Check size={16} /> Permiso dado. Ya no tienes que volver al banco.</p>
+        {eligiendo ? (
+          <>
+            <p>Tienes {cuentas.length} cuentas. ¿Cuáles quieres seguir?</p>
+            <div className="space-y-1.5" role="radiogroup" aria-label="Cuentas">
+              {[{ uid: "", name: "Todas las cuentas" }, ...cuentas].map((a) => (
+                <label key={a.uid || "todas"} className="flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5" style={{ borderColor: sel === a.uid ? C.accent : C.line, background: sel === a.uid ? C.accentSoft : undefined }}>
+                  <input type="radio" name="cuenta" className="accent-blue-600" checked={sel === a.uid} onChange={() => setSel(a.uid)} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-slate-800">{a.name || a.iban || "Cuenta"}</span>
+                    {a.iban && <span className="block text-[11px] text-slate-500">…{a.iban.replace(/\s/g, "").slice(-8)}{a.type ? ` · ${a.type}` : ""}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="flex items-center gap-2">{ocupado && <Loader2 size={15} className="animate-spin" />}{msg?.text || (ocupado ? "Bajando tus movimientos…" : "Listo.")}</p>
+        )}
+      </div>
+    </Modal>
+  );
+}

@@ -4,6 +4,7 @@ import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, M
 import { carteraEjemplo } from "./inversiones-ejemplo.js";
 import { LineaCierre } from "./ui/cierre-resumen.jsx";
 import { PatrimonioCard } from "./ui/patrimonio.jsx";
+import { BancoConectado, ConectarBanco } from "./ui/conectar-banco.jsx";
 import { ConfirmarDatosActivo, LLEGA_CON_ACTIVO, parseEnlaceActivo } from "./ui/enlace-activo.jsx";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
@@ -994,6 +995,18 @@ function AppMain() {
   const [asistenteOpen, setAsistenteOpen] = useState(false); // asistente de conexión del servidor
   const [bankAddPsu, setBankAddPsu] = useState("personal");  // titular: personal o empresa
 
+  // Conectar un banco con el servidor ya listo (el camino corto) y lo que pasa al volver.
+  const [conectarOpen, setConectarOpen] = useState(false);
+  const [conectado, setConectado] = useState(null); // { banco, connId?, cuentas?, eligiendo? }
+  const pedirServidor = useCallback(async (path) => {
+    const r = await bankFetch(path, 30000);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "el servidor devolvió " + r.status);
+    return d;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Con servidor, al banco directo; sin él, el asistente que lo monta.
+  const abrirConexionBanco = useCallback(() => { const b = loadBank(); if (b.workerUrl && b.token) setConectarOpen(true); else setAsistenteOpen(true); }, []);
   const [vueltaAjena, setVueltaAjena] = useState(null); // URL de vuelta del banco caída en otro navegador
   const [vueltaBanco, setVueltaBanco] = useState(null); // sesión recién traída del banco, por terminar de conectar
   // Al volver del banco, ?bank_session=… : creamos una conexión con el banco que estaba pendiente.
@@ -1068,8 +1081,9 @@ function AppMain() {
       // que se clasificaba sin tus reglas y sin descartar lo que ya tenías de tus Excel.
       setVueltaBanco(sid);
       if (!plan.aspsp) setBankMsg({ kind: "err", text: "Has vuelto del banco, pero este navegador no sabe de qué banco era (¿empezaste en otro navegador?). La conexión funciona para sincronizar; si algún día hay que renovarla, quítala y añade tu banco de nuevo." });
-      else setBankMsg({ kind: "ok", text: renew ? "Permiso renovado. La cuenta hay que volver a elegirla (al renovar cambian los identificadores): pulsa «Ver cuentas» y luego Sincronizar." : "Banco conectado. Elige la cuenta y sincroniza." });
-      setSettingsOpen(true);
+      else setBankMsg({ kind: "ok", text: renew ? "Permiso renovado. Comprobando tus cuentas…" : "Banco conectado. Comprobando tus cuentas…" });
+      // Una ventana que sigue lo que pasa (cuentas y descarga), en vez de soltarte en Ajustes.
+      if (plan.aspsp) setConectado({ banco: plan.aspsp }); else setSettingsOpen(true);
     } catch (e) { setBankMsg({ kind: "err", text: "Has vuelto del banco, pero no se ha podido guardar la conexión: " + ((e && e.message) || e) + ". Vuelve a intentarlo desde Ajustes → Banco." }); }
   }, [persistBank]);
 
@@ -1496,7 +1510,8 @@ function AppMain() {
           setBankMsg({ kind: "ok", text: "Banco conectado. Bajando tus movimientos…" });
           setTimeout(() => bankSyncOne(conn.id), 300);
         } else if (list.length > 1) {
-          setBankMsg({ kind: "info", text: `Banco conectado. Tienes ${list.length} cuentas: elige en el desplegable cuál seguir y pulsa Sincronizar.` });
+          setBankMsg(null);
+          setConectado((c) => ({ banco: conn.aspsp, ...(c || {}), connId: conn.id, cuentas: list, eligiendo: true }));
         } else if (!r.ok) {
           setBankMsg({ kind: "err", text: `Banco conectado, pero no he podido ver tus cuentas (el servidor respondió ${r.status}). Pulsa «Ver cuentas» y luego Sincronizar.` });
         }
@@ -2476,7 +2491,7 @@ function AppMain() {
 
       {!hasData ? (
         <EmptyState onFiles={handleFiles} onSample={loadSample} error={error} parsing={imp?.phase === "parsing"}
-          onSettings={() => setSettingsOpen(true)} onAsistente={() => setAsistenteOpen(true)}
+          onSettings={() => setSettingsOpen(true)} onAsistente={abrirConexionBanco} servidorListo={!!(bankCfg.workerUrl && bankCfg.token)}
           onEntrar={() => setEntrarOpen({})} />
       ) : (
         <div className="mx-auto max-w-5xl px-4 pb-24 sm:pb-12">
@@ -2486,7 +2501,7 @@ function AppMain() {
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(255,255,255,.14)" }}><Wallet size={18} /></span>
                 <div className="flex min-w-0 flex-col leading-tight">
                   <h1 className="truncate text-base font-semibold tracking-tight">Mis finanzas</h1>
-                  {dataRange && <span className="truncate text-[11px] text-white/55" style={tnum}>{nfNum.format(movs.length)} movimientos · {fmtDate(dataRange[0])} – {fmtDate(dataRange[1])}</span>}
+                  {dataRange && <span className="truncate text-[11px] text-white/55" style={tnum}>{nfNum.format(movs.length)} {movs.length === 1 ? "movimiento" : "movimientos"} · {fmtDate(dataRange[0])} – {fmtDate(dataRange[1])}</span>}
                   {/* Estado del banco a la vista. Rojo = permiso caducado o error; ámbar = lleva más
                       de día y medio sin sincronizar; verde = al día. Pulsar abre Ajustes. */}
                   {bankStatus && (
@@ -2563,7 +2578,7 @@ function AppMain() {
           {tab === "resumen" && agg && !demo && (
             <PuestaEnMarcha
               estado={{ tieneDatos: movs.length > 0, pendientes: movsPend.length, aSalvo: !!syncCfg.auto || !!(() => { try { return localStorage.getItem("finz:ultima-copia"); } catch { return null; } })(), ia: !!aiOn, inversiones: !!inversiones?.posiciones?.length }}
-              acciones={{ instalar: () => setGuiaInstalar(true), importar: () => document.getElementById("finz-importar")?.click(), pendientes: () => setPendingOpen(true), copia: exportJSON, ia: () => setSettingsOpen("ia"), inversiones: () => setTab("inversiones") }} />
+              acciones={{ ...(bankCfg.workerUrl && bankCfg.token && !(bankCfg.connections || []).length ? { banco: abrirConexionBanco } : {}), instalar: () => setGuiaInstalar(true), importar: () => document.getElementById("finz-importar")?.click(), pendientes: () => setPendingOpen(true), copia: exportJSON, ia: () => setSettingsOpen("ia"), inversiones: () => setTab("inversiones") }} />
           )}
           {guiaInstalar && <GuiaInstalar onClose={() => setGuiaInstalar(false)} tieneDatos={movs.length > 0} />}
           {tab === "resumen" && agg && <LineaCierre inversiones={inversiones} movs={movs} onAbrir={() => setTab("inversiones")} />}
@@ -2663,6 +2678,17 @@ function AppMain() {
         setVueltaAjena(null);
         try { window.history.replaceState({}, "", window.location.pathname); } catch { /* noop */ }
       }} />}
+      {conectarOpen && <ConectarBanco pedir={pedirServidor} invitada={!!leerLlave()} yaConectados={(bankCfg.connections || []).map((c) => c.aspsp)}
+        onIr={(aspsp, pais, psu) => { setConectarOpen(false); bankStartAuth(aspsp, pais, null, psu); }} onClose={() => setConectarOpen(false)} />}
+      {conectado && <BancoConectado banco={conectado.banco} cuentas={conectado.cuentas || []} eligiendo={!!conectado.eligiendo} ocupado={bankBusy} msg={bankMsg}
+        onElegir={(uid) => {
+          const a = (conectado.cuentas || []).find((x) => x.uid === uid);
+          bankPickAccount(conectado.connId, uid, a ? a.name || a.iban : "", a ? a.iban : "");
+          setConectado((c) => ({ ...c, eligiendo: false }));
+          setBankMsg({ kind: "ok", text: "Bajando tus movimientos…" });
+          setTimeout(() => bankSyncOne(conectado.connId), 300);
+        }}
+        onClose={() => setConectado(null)} />}
       {datosActivo && <ConfirmarDatosActivo datos={datosActivo} assets={assets} onAplicar={aplicarDatosActivo} onClose={() => setDatosActivo(null)} />}
       {invitacion && <AceptarInvitacion inv={invitacion} ocupado={bankCfg.workerUrl && bankCfg.token && !leerLlave() ? bankCfg.workerUrl : null} onAceptar={aceptarInvitacion} onClose={() => setInvitacion(null)} />}
       {entrarOpen && <EntrarModal inicial={entrarOpen.inicial} auto={entrarOpen.auto} onEntrar={entrar} onClose={() => setEntrarOpen(null)} />}
@@ -2699,7 +2725,7 @@ function AppMain() {
           bank={{ workerUrl: bankCfg.workerUrl || "", token: bankCfg.token || "", connections: bankCfg.connections || [],
             aspsps: bankAspsps, accountsByConn: bankAccountsByConn, addCountry: bankAddCountry, addSel: bankAddSel, busy: bankBusy, msg: bankMsg,
             auto: !!bankCfg.auto, cron: cronInfo, concil: conciliaciones,
-            onChange: persistBank, onSetAddCountry: setBankAddCountry, onSetAddSel: setBankAddSel, onLoadAspsps: bankLoadAspsps, onAddConnect: bankAddConnect,
+            onChange: persistBank, onSetAddCountry: setBankAddCountry, onSetAddSel: setBankAddSel, onLoadAspsps: bankLoadAspsps, onAddConnect: bankAddConnect, onConectar: abrirConexionBanco,
             onToggleAuto: (v) => persistBank((b) => ({ ...b, auto: v })),
             diag: bankDiag, onDiagnose: bankDiagnose, onReconnect: bankReconnect,
             addPsu: bankAddPsu, onSetAddPsu: setBankAddPsu, onSetPsu: bankSetPsu,

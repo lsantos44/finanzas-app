@@ -638,7 +638,7 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
   );
 }
 
-function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente, onEntrar }) {
+function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente, onEntrar, servidorListo }) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:py-14 anim-rise">
       {/* Portada. Antes esta pantalla solo ofrecia CSV, que dejo de ser la via principal en
@@ -708,7 +708,9 @@ function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente
               </span>
               <span className="mt-3 block text-base font-semibold">Conectar tu banco</span>
               <span className="mt-1 block text-xs leading-relaxed text-slate-500">
-                Los movimientos entran solos cada pocas horas, sin descargar nada. Más cómodo, pero hay que montar un servidor propio: unos 20 minutos.
+                {servidorListo
+                  ? "Los movimientos entran solos cada pocas horas, sin descargar nada. Tu servidor ya está listo: solo eliges tu banco y entras. Un par de minutos."
+                  : "Los movimientos entran solos cada pocas horas, sin descargar nada. Más cómodo, pero hay que montar un servidor propio: unos 20 minutos."}
               </span>
               <span className="mt-auto pt-3 inline-flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
                 Ver cómo <ChevronRight size={13} className="transition-transform group-hover:translate-x-0.5" />

@@ -343,9 +343,12 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
               </div>
             )}
 
-            {/* Añadir banco */}
-            <div className="rounded-xl border p-2.5" style={{ borderColor: C.line, background: C.surfaceAlt }}>
-              <div className="text-xs font-medium text-slate-600">Añadir banco</div>
+            {/* Añadir banco: con el servidor listo, el camino corto; lo de elegir país a mano queda plegado. */}
+            {bank.onConectar && bank.workerUrl && bank.token && (
+              <Btn kind="primary" onClick={() => { onClose(); bank.onConectar(); }}>+ Añadir un banco</Btn>
+            )}
+            <details className="rounded-xl border p-2.5" style={{ borderColor: C.line, background: C.surfaceAlt }}>
+              <summary className="cursor-pointer text-xs font-medium text-slate-600">Añadir banco a mano</summary>
               <div className="mt-1.5 flex items-center gap-2">
                 <input value={bank.addCountry} onChange={(e) => bank.onSetAddCountry(e.target.value.toUpperCase())} maxLength={2} placeholder="ES" className="w-14 rounded-lg border px-2 py-1.5 text-sm uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
                 <Btn size="sm" onClick={() => bank.onLoadAspsps(bank.addCountry)} disabled={bank.busy}>Cargar bancos</Btn>
@@ -365,7 +368,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
                 </div>
               )}
               <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">Pon el país (CaixaBank: ES · Revolut: LT · PayPal: LU), pulsa <strong>Cargar bancos</strong>, elige el tuyo y <strong>Conectar</strong> (te lleva a su login). Al volver, elige la cuenta y sincroniza.</p>
-            </div>
+            </details>
 
             {bank.busy && <p className="text-xs text-slate-400">Trabajando con el banco…</p>}
             {bank.msg && <p className={`text-xs ${bank.msg.kind === "ok" ? "text-emerald-700" : bank.msg.kind === "err" ? "text-rose-700" : "text-slate-500"}`}>{bank.msg.text}</p>}
