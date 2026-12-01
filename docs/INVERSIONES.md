@@ -37,15 +37,16 @@ que no se piden a ningún servidor; se quita con un toque).
 
 ## Cierre del día
 
-De 17:35 (cierre de las bolsas europeas, hora de Madrid) hasta las 9:00 del siguiente día de bolsa
-(el fin de semana, el del viernes), arriba de Inversiones sale **Cierre de hoy**: cuánto se ha movido
-cada plataforma en € y %, con lo que más se ha movido dentro. Las acciones de EE. UU. siguen
-cotizando hasta las 22:00 y se marcan «en curso» hasta entonces. Los fondos llevan su último valor
-liquidativo con su fecha (suelen publicarlo con 1–2 días de retraso). En Resumen, una línea en ese
-mismo horario lleva a él.
+Arriba de Inversiones (y en una línea del Resumen) está siempre el **último cierre**: cuánto se
+movió cada plataforma en € y %, con lo que más se movió dentro, la fecha de ese cierre y cuándo
+llega el siguiente («Se actualiza hoy a las 17:35»). Con la bolsa abierta se enseña el cierre del
+día anterior (el precio mientras cotiza no es un cierre); a las 17:35 (hora de Madrid) pasa al de
+hoy. Las acciones de EE. UU. siguen cotizando hasta las 22:00 y se marcan «en curso» hasta
+entonces. Los fondos llevan su último valor liquidativo con su fecha (suelen publicarlo con 1–2
+días de retraso).
 
 Los días con un movimiento notable (±1 % en total o ±3 % en un producto), y con la IA activada,
-se añade **Por qué**: tu IA busca las noticias del día (una vez por sesión, unos céntimos; solo se
+se añade **Por qué**: tu IA busca las noticias del día (una vez por cierre, unos céntimos; solo se
 le envían nombres y porcentajes). Los demás días, solo cifras y sin coste.
 
 ## Impuestos (Renta)

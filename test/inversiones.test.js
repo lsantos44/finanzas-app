@@ -397,5 +397,15 @@ describe("cierre del día (datos inventados)", () => {
     expect(c.notable).toBe(true); // Acción Uno −5 %
     expect(c.paraIA[0].nombre).toBe("Acción Uno");
     expect(cierreDelDia(a, d, new Date("2026-11-30T22:00:00Z")).enCurso).toBe(false); // 23:00
+    expect(c.proximo).toMatchObject({ hora: "22:00" });
+    // A las 23:00 del lunes, el siguiente es el martes a las 17:35.
+    expect(cierreDelDia(a, d, new Date("2026-11-30T22:00:00Z")).proximo).toMatchObject({ dia: "2026-12-01", hora: "17:35", hoy: false });
+    // Con la bolsa abierta (lunes 12:00) se enseña el último cierre ya hecho (el viernes 27),
+    // no el precio del lunes mientras cotiza, y se dice que se actualiza hoy a las 17:35.
+    const m = cierreDelDia(a, d, new Date("2026-11-30T11:00:00Z"));
+    expect(m.sesion).toBe("2026-11-27");
+    expect(m.proximo).toMatchObject({ dia: "2026-11-30", hora: "17:35", hoy: true });
+    const { textoProximo } = await import("../src/inversiones.js");
+    expect(textoProximo(m.proximo)).toBe("Se actualiza hoy a las 17:35");
   });
 });
