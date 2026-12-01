@@ -1,12 +1,14 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback, lazy, Suspense } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback, lazy, Suspense } from "react";
 
 import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, Moon } from "lucide-react";
 import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
-import { aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, recoverBackupFromStore, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
+import { aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { FiltersBar } from "./ui/filtros.jsx";
+import { ErrorBoundary } from "./ui/error-boundary.jsx";
+import { DISPOSITIVO, bankBase, bankFetch, bankHeaders, esDeRed, estaSaliendo, marcarSaliendo, textoConflicto } from "./servidor.js";
 import { desenvolver, envolver, guardarLlave, juntarCredencial, leerLlave, nuevaLlave, separarCredencial } from "./cifrado.js";
 
 /* Exportaciones con nombre: no las usa la app, existen para que el banco de pruebas
@@ -69,63 +71,6 @@ export {
 
 let MOV_ID = 1;
 // Error de conexión (no una respuesta de error del servidor): fetch falla o no contesta a tiempo.
-// Quién guarda cada copia en el servidor: un identificador de este navegador y un nombre legible.
-// En el iPhone, la app instalada y Safari son DOS dispositivos (cada uno con sus propios datos):
-// saber cuál guardó explica el aviso de «otro dispositivo» y, si fue este mismo, se resuelve solo.
-const DISPOSITIVO = (() => {
-  let id = "";
-  try { id = localStorage.getItem("finz:dispositivo") || ""; if (!id) { id = Math.random().toString(36).slice(2, 12); localStorage.setItem("finz:dispositivo", id); } } catch { /* sin almacenamiento */ }
-  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent || "";
-  const equipo = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "Ordenador";
-  let instalada = false;
-  try { instalada = window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true; } catch { /* noop */ }
-  const nav = /CriOS|Chrome/.test(ua) ? "Chrome" : /FxiOS|Firefox/.test(ua) ? "Firefox" : /Edg/.test(ua) ? "Edge" : /Safari/.test(ua) ? "Safari" : "navegador";
-  return { id, nombre: `${equipo} · ${instalada ? "app instalada" : nav}` };
-})();
-const textoConflicto = (quien) => `Tienes cambios de este dispositivo que no llegaron a subirse, y ${quien ? `otra copia de la app (${quien})` : "otro dispositivo"} ha guardado después. No se ha perdido nada: decide qué conservar en Ajustes → Sincronizar con tu servidor.`;
-// La página se está cerrando o recargando: lo que falle a partir de aquí es por eso (el navegador
-// corta las peticiones en curso), no un error del banco ni del servidor.
-let saliendo = false;
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => { saliendo = true; });
-const esDeRed = (e) => e?.name === "TypeError" || /no hubo respuesta|failed to fetch|load failed|network/i.test(e?.message || "");
-
-class ErrorBoundary extends React.Component {
-  constructor(props) { super(props); this.state = { error: null }; }
-  static getDerivedStateFromError(error) { return { error }; }
-  componentDidCatch(error, info) { try { console.error("Fallo de render capturado:", error, info); } catch { /* noop */ } }
-  downloadBackup = () => {
-    try {
-      const blob = new Blob([JSON.stringify(recoverBackupFromStore(), null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `finanzas-copia-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch { /* si ni esto funciona, quedan los snapshots */ }
-  };
-  render() {
-    if (!this.state.error) return this.props.children;
-    const wrap = { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px", background: "#0f172a", color: "#e2e8f0", fontFamily: "system-ui, sans-serif" };
-    const card = { maxWidth: "440px", width: "100%", background: "#1e293b", border: "1px solid #334155", borderRadius: "16px", padding: "24px" };
-    const btn = { display: "block", width: "100%", padding: "12px 16px", borderRadius: "10px", border: "none", fontSize: "15px", fontWeight: 600, cursor: "pointer", marginTop: "10px" };
-    return (
-      <div style={wrap}>
-        <div style={card}>
-          <h1 style={{ fontSize: "18px", fontWeight: 700, margin: "0 0 8px" }}>Algo ha fallado al mostrar la app</h1>
-          <p style={{ fontSize: "14px", lineHeight: 1.5, color: "#94a3b8", margin: "0 0 4px" }}>
-            Tranquilo: <strong style={{ color: "#e2e8f0" }}>tus datos siguen guardados</strong>, solo ha fallado la pantalla.
-            Descarga una copia por seguridad y recarga.
-          </p>
-          <button style={{ ...btn, background: "#22c55e", color: "#052e16" }} onClick={this.downloadBackup}>Descargar copia de seguridad</button>
-          <button style={{ ...btn, background: "#334155", color: "#e2e8f0" }} onClick={() => window.location.reload()}>Recargar la app</button>
-          <p style={{ fontSize: "11px", color: "#64748b", margin: "14px 0 0", wordBreak: "break-word" }}>{String(this.state.error?.message || this.state.error)}</p>
-        </div>
-      </div>
-    );
-  }
-}
-
 export default function App() {
   return (
     <ErrorBoundary>
@@ -659,7 +604,7 @@ function AppMain() {
       const d = await r.json().catch(() => ({}));
       return r.ok ? { versions: d.versions || [] } : { error: d.error || "el servidor devolvió " + r.status };
     } catch (e) { return { error: e.message }; }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
   // Recuperar una versión: sustituye lo de aquí y se guarda como versión nueva (la actual sigue
   // en el historial, así que recuperar también se puede deshacer).
@@ -803,12 +748,12 @@ function AppMain() {
     window.addEventListener("pointerdown", tocar, { once: true });
     window.addEventListener("keydown", tocar, { once: true });
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", alCambiar); window.removeEventListener("pointerdown", tocar); window.removeEventListener("keydown", tocar); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
   // La copia del dispositivo abre primero; «Actualizar» pide expresamente la versión publicada.
   const actualizarApp = async () => {
     try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* sigue */ }
-    saliendo = true;
+    marcarSaliendo();
     window.location.replace("/?actualizar=" + Date.now());
   };
 
@@ -866,7 +811,7 @@ function AppMain() {
     recordarAcceso(u, juntarCredencial(t, leerLlave()));
     const nb = (loadBank().connections || []).length;
     return { ok: true, text: `Listo: ${nfNum.format(r.n)} ${r.n === 1 ? "movimiento traído" : "movimientos traídos"}${nb ? ` y ${nb} ${nb === 1 ? "banco heredado" : "bancos heredados"}` : ""}. La sincronización automática queda activada en este navegador.` };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [syncPull, persistSync]);
   // Abrir el enlace personal de acceso. Se borra de la barra al momento: lleva el token.
   // Si este navegador ya está conectado a ese mismo backend, no hay nada que hacer.
@@ -948,7 +893,7 @@ function AppMain() {
       // Un backend sin actualizar no conoce /store/cron y devuelve la copia de tus datos.
       .then((d) => setCronInfo(d && "at" in d ? d : { viejo: true }))
       .catch(() => setCronInfo(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [settingsOpen, bankCfg.workerUrl]);
   // Versión del backend: cada persona tiene el suyo y no se actualiza solo. Si le faltan
   // capacidades que esta app usa, se avisa en Ajustes con qué gana al actualizarlo.
@@ -963,7 +908,7 @@ function AppMain() {
       get: async (path) => leerJson(await bankFetch(path, 40000)),
       post: async (path, body) => leerJson(await fetch(bankBase() + path, { method: "POST", headers: { ...bankHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) })),
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [bankCfg.workerUrl, backendInfo]);
   useEffect(() => {
     if (!(settingsOpen || tab === "inversiones") || !bankBase()) return;
@@ -1013,7 +958,7 @@ function AppMain() {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || "el servidor devolvió " + r.status);
     return d;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
   // Con servidor, al banco directo; sin él, el asistente que lo monta.
   const abrirConexionBanco = useCallback(() => { const b = loadBank(); if (b.workerUrl && b.token) setConectarOpen(true); else setAsistenteOpen(true); }, []);
@@ -1096,22 +1041,6 @@ function AppMain() {
       if (plan.aspsp) setConectado({ banco: plan.aspsp }); else setSettingsOpen(true);
     } catch (e) { setBankMsg({ kind: "err", text: "Has vuelto del banco, pero no se ha podido guardar la conexión: " + ((e && e.message) || e) + ". Vuelve a intentarlo desde Ajustes → Banco." }); }
   }, [persistBank]);
-
-  const bankHeaders = () => { const b = loadBank(); return b.token ? { Authorization: "Bearer " + b.token } : {}; };
-  // Sin límite de tiempo, una petición que no vuelve dejaba `bankBusy` en true y el candado de
-  // sincronización atascado: los botones Sincronizar y Reconectar quedaban muertos y parecía
-  // que la app ignoraba los clics. Todo lo bancario pasa por aquí.
-  const bankFetch = async (path, ms = 45000) => {
-    const ac = new AbortController();
-    const t = setTimeout(() => ac.abort(), ms);
-    try {
-      return await fetch(bankBase() + path, { headers: bankHeaders(), signal: ac.signal });
-    } catch (e) {
-      if (e.name === "AbortError") throw new Error(`no hubo respuesta en ${Math.round(ms / 1000)} s; vuelve a intentarlo en un rato`);
-      throw e;
-    } finally { clearTimeout(t); }
-  };
-  const bankBase = () => (loadBank().workerUrl || "").replace(/\/+$/, "");
 
   const bankLoadAspsps = useCallback(async (country) => {
     const url = bankBase();
@@ -1434,9 +1363,9 @@ function AppMain() {
       // Cortada porque la página se cerraba o recargaba, o sin red (cobertura, bloqueo de
       // operadoras a Cloudflare): no es un fallo del banco. No se marca la conexión como fallida;
       // se avisa de que no hay conexión con tu servidor y se reintenta solo.
-      if (saliendo || (e?.name === "TypeError" && /fetch|load failed|network/i.test(e.message || ""))) {
-        if (!saliendo) setSinServidor(true);
-        if (!opts.silent && !saliendo) setBankMsg({ kind: "err", text: `${conn.aspsp}: sin conexión con tu servidor ahora mismo. Se reintentará solo.` });
+      if (estaSaliendo() || (e?.name === "TypeError" && /fetch|load failed|network/i.test(e.message || ""))) {
+        if (!estaSaliendo()) setSinServidor(true);
+        if (!opts.silent && !estaSaliendo()) setBankMsg({ kind: "err", text: `${conn.aspsp}: sin conexión con tu servidor ahora mismo. Se reintentará solo.` });
         return { red: true };
       }
       // Antes el auto-sync silencioso se tragaba el error entero: la app parecía sana con la
@@ -1563,7 +1492,7 @@ function AppMain() {
     // llamada al banco y suele traer todo lo pendiente.
     bankDrainInbox({ silent: true })
       .then(() => bankSyncAll({ silent: true, recentDays: 14 }))
-      .then((r) => { if (!r?.red && !saliendo) persistBank((prev) => ({ ...prev, lastAuto: Date.now() })); }, () => {});
+      .then((r) => { if (!r?.red && !estaSaliendo()) persistBank((prev) => ({ ...prev, lastAuto: Date.now() })); }, () => {});
     // También depende de la config del banco: en el móvil llega del servidor DESPUÉS de arrancar,
     // y con solo [booted] el efecto ya había pasado y no volvía a intentarlo en toda la sesión.
     // eslint-disable-next-line react-hooks/exhaustive-deps

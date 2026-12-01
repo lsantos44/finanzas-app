@@ -571,8 +571,8 @@ function GroupModal({ group, movsAll, onSave, onDelete, onClose }) {
   const [color, setColor] = useState(group?.color || GROUP_COLORS[0]);
   const [keywords, setKeywords] = useState(group?.keywords || []);
   const [kwInput, setKwInput] = useState("");
-  const draft = { ...group, name, emoji, color, keywords, movementIds: group?.movementIds || [], excludedIds: group?.excludedIds || [] };
-  const matched = useMemo(() => movsAll.filter((m) => m.amount < 0 && movInGroup(m, draft)), [movsAll, name, keywords, color]);
+  const draft = useMemo(() => ({ ...group, name, emoji, color, keywords, movementIds: group?.movementIds || [], excludedIds: group?.excludedIds || [] }), [group, name, emoji, color, keywords]);
+  const matched = useMemo(() => movsAll.filter((m) => m.amount < 0 && movInGroup(m, draft)), [movsAll, draft]);
   const matchedTotal = matched.reduce((s, m) => s - m.amount, 0);
   const addKw = () => { const v = kwInput.trim().toUpperCase(); if (v && !keywords.includes(v)) setKeywords([...keywords, v]); setKwInput(""); };
   return (
