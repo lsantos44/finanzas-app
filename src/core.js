@@ -3125,7 +3125,7 @@ const AI_PRESETS = [
   { id: "lmstudio", label: "LM Studio (local)", baseUrl: "http://localhost:1234/v1", model: "mi-modelo-local", needsKey: false },
 ];
 const aiProviderLabel = (cfg) =>
-  !cfg || cfg.provider === "claude"
+  cfg?.casa ? "La IA de casa" : !cfg || cfg.provider === "claude"
     ? "Claude (integrado)"
     : `${cfg.model || "modelo"} · ${(cfg.baseUrl || "").replace(/^https?:\/\//, "").split("/")[0] || "endpoint propio"}`;
 // Búsqueda web: Claude integrado (herramienta propia) u OpenRouter (su complemento «web»).
@@ -3157,10 +3157,14 @@ async function anthropicRequest(body, model = AI_MODEL.chat) {
 
 // Petición cruda a un endpoint compatible OpenAI (elección del usuario).
 async function openaiRequest(cfg, body) {
-  const base = (cfg.baseUrl || "").replace(/\/+$/, "");
+  // «La IA de casa»: la del servidor de quien te invitó, con tu propia contraseña del servidor
+  // (se lee de la conexión, así funciona en todos tus dispositivos sin copiar claves).
+  const casa = cfg.casa ? loadBank() : null;
+  const base = ((casa ? casa.workerUrl : cfg.baseUrl) || "").replace(/\/+$/, "");
   if (!base) throw new Error("Falta la URL del proveedor: configúrala en Ajustes → Inteligencia artificial");
   const headers = { "Content-Type": "application/json" };
-  if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
+  const clave = casa ? casa.token : cfg.apiKey;
+  if (clave) headers.Authorization = `Bearer ${clave}`;
   // Anthropic bloquea las llamadas directas desde el navegador salvo con esta cabecera
   // explícita (endpoint compatible OpenAI). Así se puede usar una clave sk-ant- propia.
   if (/api\.anthropic\.com/i.test(base)) headers["anthropic-dangerous-direct-browser-access"] = "true";
@@ -3676,6 +3680,7 @@ const RASGOS_BACKEND = {
   "banco-inicio": "que las conexiones bancarias solo puedan empezar desde tu app",
   "cambio-contrasena": "cambiar la contraseña del servidor sin perder datos",
   "invitacion-caduca": "invitaciones que caducan si no se abren en 72 horas",
+  "ia-compartida": "dejar tu IA a alguien de casa, con tope y gasto a la vista",
 };
 
 /* Conciliación: ¿cuadran los movimientos con el saldo que da el banco tras cada uno? Día a día,

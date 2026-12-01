@@ -16,6 +16,7 @@ export { LLEGA_CON_INVITACION, enlaceInvitacion, parseInvitacion } from "../enla
 export function PersonasDeCasa({ workerUrl, token }) {
   const [estado, setEstado] = useState("cargando"); // cargando | dueno | oculto | error
   const [lista, setLista] = useState([]);
+  const [ia, setIa] = useState({ servidor: false, dueno: null }); // ¿tiene el servidor clave de IA? y tu gasto
   const [nombre, setNombre] = useState("");
   const [nueva, setNueva] = useState(null); // { nombre, link }
   const [msg, setMsg] = useState(null);
@@ -28,7 +29,7 @@ export function PersonasDeCasa({ workerUrl, token }) {
       if (r.status === 403 || r.status === 401 || r.status === 404) { setEstado("oculto"); return; }
       const d = await r.json().catch(() => null);
       if (!r.ok || !d || !Array.isArray(d.miembros)) { setEstado("oculto"); return; }
-      setLista(d.miembros); setEstado("dueno");
+      setLista(d.miembros); setIa({ servidor: !!d.iaServidor, dueno: d.usoDueno || null }); setEstado("dueno");
     } catch { setEstado("error"); }
   }, [pedir]);
   useEffect(() => { if (base && token) cargar(); else setEstado("oculto"); }, [base, token, cargar]);
@@ -59,6 +60,17 @@ export function PersonasDeCasa({ workerUrl, token }) {
     } catch (e) { setMsg("No se pudo quitar: " + e.message); }
     finally { setBusy(false); }
   };
+  const cambiarIa = async (m, cambio) => {
+    // Se ve al momento; si el servidor no lo acepta, se vuelve a leer la lista.
+    setLista((l) => l.map((x) => (x.id === m.id ? { ...x, ...cambio } : x)));
+    setBusy(true);
+    try {
+      const r = await pedir("/miembros?id=" + encodeURIComponent(m.id), { method: "PATCH", body: JSON.stringify(cambio) });
+      if (!r.ok) throw new Error("el servidor devolvió " + r.status);
+      cargar();
+    } catch (e) { setMsg("No se pudo cambiar: " + e.message); cargar(); }
+    finally { setBusy(false); }
+  };
   const texto = nueva ? `Te invito a Mis Finanzas, la app con la que llevo mis cuentas. Tendrás tu propio espacio, cifrado: yo no puedo ver tus datos ni tú los míos.\n\nÁbrelo en tu móvil (vale una sola vez):\n${nueva.link}` : "";
   const copiar = async () => { try { await navigator.clipboard.writeText(texto); setMsg("Invitación copiada. Mándasela por WhatsApp o email."); } catch { setMsg("No se pudo copiar."); } };
   const compartir = async () => { try { await navigator.share({ title: "Invitación a Mis Finanzas", text: texto }); } catch { /* cancelado */ } };
@@ -73,10 +85,26 @@ export function PersonasDeCasa({ workerUrl, token }) {
       {lista.length > 0 && (
         <ul className="mt-2 divide-y rounded-xl border" style={{ borderColor: C.line }}>
           {lista.map((m) => (
-            <li key={m.id} className="flex items-center gap-2 px-3 py-2">
+            <li key={m.id} className="flex items-start gap-2 px-3 py-2">
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-slate-800">{m.nombre}</span>
                 <span className="block text-[11px]" style={{ color: m.caducada ? C.warn : undefined }}>{m.usado ? <span className="text-slate-500">Activa · último uso {fmtCuando(m.usado)}</span> : m.caducada ? "Invitación caducada (72 h sin abrir): quítala y vuelve a invitarla" : <span className="text-slate-500">Invitación sin abrir · caduca a las 72 horas</span>}</span>
+                {/* Tu IA: si se la dejas, con cuántas consultas al mes y lo que lleva gastado. */}
+                {m.ia !== undefined && (
+                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600">
+                    <label className="inline-flex items-center gap-1.5">
+                      <input type="checkbox" className="accent-blue-600" checked={!!m.ia} disabled={busy || (!ia.servidor && !m.ia)} onChange={(e) => cambiarIa(m, { ia: e.target.checked, iaTope: m.iaTope })} />
+                      Puede usar tu IA
+                    </label>
+                    {m.ia && (
+                      <select value={m.iaTope} onChange={(e) => cambiarIa(m, { ia: true, iaTope: Number(e.target.value) })} aria-label={`Consultas al mes de ${m.nombre}`}
+                        className="rounded-md border bg-white px-1.5 py-0.5 text-[11px]" style={{ borderColor: C.line }}>
+                        {[50, 100, 300, 1000].map((n) => <option key={n} value={n}>hasta {n} consultas/mes</option>)}
+                      </select>
+                    )}
+                    {m.ia && <span className="text-slate-500">este mes: {m.iaUso?.n || 0}{m.iaUso?.coste ? ` · ${m.iaUso.coste.toLocaleString("es-ES", { maximumFractionDigits: 2 })} $` : ""}</span>}
+                  </span>
+                )}
               </span>
               <button type="button" onClick={() => quitar(m)} disabled={busy} aria-label={`Quitar a ${m.nombre}`}
                 className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Trash2 size={14} /></button>
@@ -103,12 +131,14 @@ export function PersonasDeCasa({ workerUrl, token }) {
         </div>
       )}
       {msg && <p className="mt-1 text-xs text-slate-500">{msg}</p>}
+      {lista.length > 0 && !ia.servidor && <p className="mt-1 text-[11px] text-slate-500">Para dejar tu IA a alguien, pon tu clave de OpenRouter en tu servidor: Cloudflare → tu Worker → Settings → Variables and Secrets → secreto <code>UPSTREAM_KEY</code>.</p>}
+      {ia.dueno && <p className="mt-1 text-[11px] text-slate-500">Tu IA a través del servidor este mes: {ia.dueno.n} consultas{ia.dueno.coste ? ` · ${ia.dueno.coste.toLocaleString("es-ES", { maximumFractionDigits: 2 })} $` : ""}.</p>}
       <details className="mt-2 text-[11px] leading-relaxed text-slate-500">
         <summary className="cursor-pointer font-medium text-slate-600">Qué comparte y qué no</summary>
         <ul className="mt-1 list-disc space-y-1 pl-4">
           <li><strong>Separado:</strong> sus movimientos, reglas, inversiones, ajustes y su historial de versiones. Cifrados con una llave que solo está en sus dispositivos.</li>
           <li><strong>Compartido:</strong> tu servidor de Cloudflare (gratis para dos de sobra) y tu app de Enable Banking para conectar bancos. Si tu app de Enable Banking está en modo personal, sus cuentas se vinculan una vez desde tu panel de Enable Banking.</li>
-          <li><strong>La IA:</strong> la pone cada uno con su propia clave (la de tu servidor solo la usas tú).</li>
+          <li><strong>La IA:</strong> cada uno puede poner su clave, o puedes dejarle la tuya con «Puede usar tu IA» y un tope de consultas al mes (pagas tú; ves lo que gasta). Para eso tu servidor necesita tu clave de OpenRouter en el secreto <code>UPSTREAM_KEY</code>. Sus preguntas pasan por tu servidor hacia tu proveedor de IA, que no las guarda en tu cuenta salvo que lo actives.</li>
           <li><strong>Si pierde su llave</strong> (todos sus dispositivos y su enlace personal), su copia del servidor no se puede leer: ni tú ni nadie tiene una de repuesto. La app le insiste en mandarse su enlace por email al empezar.</li>
           <li><strong>Quitarla</strong> borra todo lo suyo de tu servidor al momento.</li>
         </ul>

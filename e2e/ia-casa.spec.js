@@ -1,0 +1,66 @@
+import { test, expect } from "@playwright/test";
+
+// Datos inventados. El dueño deja su IA a una persona invitada; ella la usa con un botón y sus
+// preguntas van al servidor con SU contraseña (no hay claves que copiar).
+const WORKER = "https://backend-de-prueba.example";
+const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "content-type": "application/json" };
+const mov = { id: 1, date: "2026-11-03T12:00:00.000Z", concept: "COMPRA DE PRUEBA", pattern: "COMPRA DE PRUEBA", amount: -40, category: "Supermercado", confirmed: true };
+
+test("el dueño deja su IA a una persona, con tope", async ({ page }) => {
+  const patches = [];
+  let ia = false;
+  await page.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === "/miembros" && req.method() === "PATCH") { patches.push(JSON.parse(req.postData())); ia = true; return route.fulfill({ status: 200, headers: cors, body: "{}" }); }
+    if (url.pathname === "/miembros") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ iaServidor: true, usoDueno: { n: 12, coste: 0.4 }, miembros: [{ id: "0123456789abcdef", nombre: "Ana", creado: Date.now(), usado: Date.now(), ia, iaTope: 300, iaUso: { n: 0, coste: 0 } }] }) });
+    return route.fulfill({ status: 200, headers: cors, body: "{}" });
+  });
+  await page.addInitScript(([w, m]) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    localStorage.setItem("finz:bank:v1", JSON.stringify({ workerUrl: w, token: "token-del-dueno-largo-de-prueba-123", connections: [], pending: null, auto: false }));
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [m] }));
+  }, [WORKER, mov]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ajustes y datos" }).click();
+  await page.getByRole("button", { name: /Tus datos y sincronización/ }).click();
+  await expect(page.getByText(/Tu IA a través del servidor este mes: 12 consultas/)).toBeVisible();
+  await page.getByLabel("Puede usar tu IA").check();
+  await expect.poll(() => patches.length).toBe(1);
+  expect(patches[0]).toMatchObject({ ia: true, iaTope: 300 });
+  await expect(page.getByLabel("Consultas al mes de Ana")).toBeVisible();
+});
+
+test("la invitada usa la IA de casa con un botón y pregunta a través del servidor", async ({ page }) => {
+  const llamadas = [];
+  await page.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === "/chat/completions") {
+      llamadas.push({ auth: req.headers().authorization, model: JSON.parse(req.postData()).model });
+      return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ choices: [{ message: { role: "assistant", content: "Respuesta de la IA de casa" }, finish_reason: "stop" }] }) });
+    }
+    return route.fulfill({ status: 200, headers: cors, body: "{}" });
+  });
+  await page.addInitScript(([w, m]) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    localStorage.setItem("finz:bank:v1", JSON.stringify({ workerUrl: w, token: "token-de-la-invitada-largo-de-prueba", connections: [], pending: null, auto: false }));
+    localStorage.setItem("finz:llave:v1", "A".repeat(43));
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [m] }));
+  }, [WORKER, mov]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ajustes y datos" }).click();
+  await page.getByRole("button", { name: /Inteligencia artificial/ }).click();
+  await page.getByRole("button", { name: "Usar la IA de casa" }).click();
+  await expect(page.getByText("Estás usando la IA de quien te invitó.", { exact: false })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.locator('nav[aria-label="Secciones"]:visible').getByRole("button", { name: /Asistente/ }).click();
+  await page.getByLabel("Pregunta al asistente").fill("¿Cuánto gasté en noviembre?");
+  await page.getByRole("button", { name: "Enviar pregunta" }).click();
+  await expect(page.getByText("Respuesta de la IA de casa")).toBeVisible();
+  expect(llamadas[0].auth).toBe("Bearer token-de-la-invitada-largo-de-prueba");
+});
