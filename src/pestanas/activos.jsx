@@ -2,6 +2,7 @@ import { C, CATEGORIES_GASTO, CATEGORIES_INGRESO, EMOJI_CHOICES, GROUP_COLORS, G
 import { Btn, Card, Modal, Seg, useBackClose } from "../ui/comunes.jsx";
 import { ArrowDownRight, ArrowUpRight, Car, ChevronRight, Download, FileText, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { estadoPrestamo, mesAnio, prestamoValido } from "../prestamo.js";
 
 /* ============================================================
    PESTAÑA ACTIVOS
@@ -33,6 +34,15 @@ function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose }) {
   const [value, setValue] = useState(asset?.value != null ? String(asset.value) : "");
   const [uso, setUso] = useState(asset?.uso || "otro"); // alquiler | vivienda | segunda | otro
   const [tipo, setTipo] = useState(asset?.tipo || "");  // vacío = deducido
+  // Préstamo o hipoteca: se edita «a hoy» (cuotas pagadas y capital pendiente de hoy).
+  const [prest, setPrest] = useState(() => {
+    const p = asset?.prestamo, e = estadoPrestamo(p);
+    return p ? { capital: p.capital, cuota: p.cuota, plazo: p.plazo, pagadas: e ? e.pagadas : p.pagadas, pendiente: p.pendiente && e ? Math.round(e.deuda) : undefined } : {};
+  });
+  const setP = (k, v) => setPrest((x) => ({ ...x, [k]: v }));
+  const hoyIso = new Date().toISOString().slice(0, 10);
+  const prestamoFinal = prestamoValido(prest) ? { capital: prest.capital, cuota: prest.cuota, plazo: prest.plazo, pagadas: prest.pagadas || 0, ref: hoyIso, ...(prest.pendiente > 0 ? { pendiente: prest.pendiente } : {}) } : undefined;
+  const vistaPrevia = estadoPrestamo(prestamoFinal);
   return (
     <Modal title={asset ? "Editar activo" : "Nuevo activo"} onClose={onClose}>
       <div className="space-y-4">
@@ -97,6 +107,23 @@ function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose }) {
           </div>
           <p className="mt-1 text-xs text-slate-400">El valor de mercado del piso, el coche o tu posición. Un CSV no lo trae; con él la app calcula tu patrimonio y la rentabilidad real (rendimiento anual sobre el valor).</p>
         </div>
+        <details className="rounded-xl border p-3" style={{ borderColor: C.line }} open={!!asset?.prestamo}>
+          <summary className="cursor-pointer text-xs font-semibold text-slate-700">Préstamo o hipoteca <span className="font-normal text-slate-500">(lo que te queda por pagar resta de tu patrimonio)</span></summary>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <CampoFicha label="Lo que pediste" suf="€" value={prest.capital} onChange={(v) => setP("capital", v)} ayuda="El capital inicial" />
+            <CampoFicha label="Cuota mensual" suf="€" value={prest.cuota} onChange={(v) => setP("cuota", v)} ayuda="La que te cargan hoy" />
+            <CampoFicha label="Cuotas en total" step="1" value={prest.plazo} onChange={(v) => setP("plazo", v)} ayuda="Años × 12" />
+            <CampoFicha label="Cuotas pagadas" step="1" value={prest.pagadas} onChange={(v) => setP("pagadas", v)} ayuda="Hasta hoy; luego suma una cada mes" />
+            <div className="col-span-2"><CampoFicha label="Capital pendiente según tu banco (opcional)" suf="€" value={prest.pendiente} onChange={(v) => setP("pendiente", v)} ayuda="Si es variable y la cuota ya ha cambiado, pon el que diga tu banco hoy y se recalcula desde ahí." /></div>
+          </div>
+          {vistaPrevia && (
+            <p className="mt-2 rounded-lg px-2.5 py-2 text-xs" style={{ ...tnum, background: C.surfaceAlt }}>
+              Tipo de interés que sale: <strong>{(vistaPrevia.tin * 100).toLocaleString("es-ES", { maximumFractionDigits: 2 })} %</strong> · te quedan <strong>{fmtE0(vistaPrevia.deuda)}</strong>{vistaPrevia.fin ? <> · terminas en {mesAnio(vistaPrevia.fin)}</> : null}.
+              <span className="block text-slate-500">Si el tipo no se parece al de tu hipoteca, revisa los datos.</span>
+            </p>
+          )}
+          {asset?.prestamo && <button type="button" className="mt-2 text-[11px] text-slate-500 underline" onClick={() => setPrest({})}>Quitar el préstamo</button>}
+        </details>
         <div>
           <div className="text-xs font-medium text-slate-600">Categorías que agrupa</div>
           <p className="mb-2 mt-0.5 text-xs text-slate-400">Todo gasto de estas categorías cuenta para el activo, salvo que un movimiento tenga otro activo asignado a mano.</p>
@@ -114,7 +141,7 @@ function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose }) {
         </div>
         <div className="flex justify-between gap-2">
           {asset ? <Btn kind="danger" onClick={onDelete}><Trash2 size={14} /> Eliminar</Btn> : <span />}
-          <div className="flex gap-2"><Btn onClick={onClose}>Cancelar</Btn><Btn kind="primary" disabled={!name.trim()} onClick={() => { const v = parseFloat(String(value).replace(",", ".")); onSave({ name: name.trim(), emoji, categories: [...cats], value: isFinite(v) && v > 0 ? v : undefined, uso, tipo: tipo || undefined, ...((uso === "alquiler" || uso === "segunda") ? { fiscal } : {}) }); }}>Guardar</Btn></div>
+          <div className="flex gap-2"><Btn onClick={onClose}>Cancelar</Btn><Btn kind="primary" disabled={!name.trim()} onClick={() => { const v = parseFloat(String(value).replace(",", ".")); onSave({ name: name.trim(), emoji, categories: [...cats], value: isFinite(v) && v > 0 ? v : undefined, uso, tipo: tipo || undefined, prestamo: prestamoFinal, ...((uso === "alquiler" || uso === "segunda") ? { fiscal } : {}) }); }}>Guardar</Btn></div>
         </div>
       </div>
     </Modal>

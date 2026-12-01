@@ -341,7 +341,7 @@ function ExtraordinariosCard({ movs, onDrill }) {
   );
 }
 
-function ResumenTab({ agg, allAgg, granularity, setGranularity, onDrill, onPickMonth, outlierMovs, recurring, monthlySpark, saldoSerie, momDelta, alerts, cierre, onOpenPending, onDismissAlert }) {
+function ResumenTab({ agg, allAgg, granularity, setGranularity, onDrill, onPickMonth, outlierMovs, recurring, monthlySpark, saldoSerie, momDelta, alerts, cierre, onOpenPending, onDismissAlert, patrimonio }) {
   const { gasto, ingresos, interno = 0, byInternoCat, byCat, byAsset, buckets, topCats, rangeDays, mediaMensual, gastoProj, mesesData } = agg;
   const topCat = [...byCat.entries()].sort((a, b) => b[1] - a[1])[0];
   // Ingresos por categoría, para su propio donut (mismo componente, modo income).
@@ -416,6 +416,9 @@ function ResumenTab({ agg, allAgg, granularity, setGranularity, onDrill, onPickM
         </div>
         <StackedTime buckets={buckets} topCats={topCats} isDay={isDay} onPick={onPickMonth} />
       </Card>
+
+      {/* 3b) Tu patrimonio: lo que tienes − lo que debes */}
+      {patrimonio}
 
       {/* 4) Gasto por activo */}
       <Card className="p-4">

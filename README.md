@@ -28,6 +28,20 @@ vez. Su enlace personal de acceso lleva también su llave: si lo pierde junto co
 dispositivos, su copia del servidor no se puede leer (sus bancos se pueden volver a conectar, pero
 sus reglas y clasificaciones se pierden). Quitarla desde Ajustes borra todo lo suyo del servidor.
 
+## Patrimonio e hipoteca
+
+En Resumen, debajo de la evolución del gasto, **Tu patrimonio**: lo que tienes (saldo de tus
+cuentas, inversiones, inmuebles y vehículos con el valor que les pongas en Activos) menos lo que
+debes, cómo ha cambiado en los últimos 12 meses y de dónde sale ese cambio (ahorro, inversiones,
+deuda devuelta). Cada bloque lleva a su pestaña.
+
+Si un activo tiene **préstamo o hipoteca**, ponlo en su ficha (Activos → ✏️) con cuatro datos que
+sabes de memoria: lo que pediste, la cuota, cuántas cuotas son en total y cuántas llevas. Con eso
+la app calcula el tipo de interés implícito, lo que te queda por pagar (avanza solo cada mes),
+cuándo terminas, cuánto de cada cuota son intereses, desde cuándo pagas más capital que
+intereses, cuánto de la casa es ya tuyo y qué ahorrarías amortizando (reduciendo plazo o cuota).
+Si tu hipoteca es variable y la cuota ya ha cambiado, pon el capital pendiente que diga tu banco.
+
 ## Inversiones
 
 La pestaña **Inversiones** valora tus acciones y fondos con precios que tu servidor actualiza solo
