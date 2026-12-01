@@ -75,7 +75,7 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
               <div className="h-full rounded-full" style={{ width: `${Math.max(2, (Math.abs(g.hoy) / max) * 100)}%`, background: g.hoy >= 0 ? C.income : C.expense }} />
             </div>
             <div className="mt-1 text-[11px] text-slate-500" style={tnum}>
-              {g.movidos.length > 0 && <>Lo que más se movió: {g.movidos.map((x, i) => <span key={x.id}>{i ? " · " : ""}<button type="button" className="underline-offset-2 hover:underline" onClick={() => onAbrir?.(x.id)}>{x.nombre}</button> <span style={{ color: color(x.pct) }}>{pct(x.pct)}</span></span>)}</>}
+              {g.movidos.length > 0 && <>Lo que más se movió: {g.movidos.map((x, i) => <span key={x.id}>{i ? " · " : ""}<button type="button" className="font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ color: C.accent }} onClick={() => onAbrir?.(x.id)}>{x.nombre}</button> <span style={{ color: color(x.pct) }}>{pct(x.pct)}</span></span>)}</>}
               {g.fondosFecha && <span className="block">Fondos con valor del {dia(g.fondosFecha)} (publican con 1–2 días de retraso)</span>}
               {g.enCurso > 0 && <span className="block">{g.enCurso === 1 ? "1 acción de EE. UU. sigue" : `${g.enCurso} acciones de EE. UU. siguen`} cotizando hasta las 22:00</span>}
             </div>
