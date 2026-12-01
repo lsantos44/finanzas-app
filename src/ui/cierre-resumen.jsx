@@ -1,18 +1,18 @@
 import { C, fmtE0, tnum } from "../core.js";
-import { analizarInversiones, cierreDelDia, ventanaCierre } from "../inversiones.js";
+import { analizarInversiones, cierreDelDia, textoProximo } from "../inversiones.js";
 import { conEjemplo } from "../inversiones-ejemplo.js";
 import { ChevronRight, TrendingDown, TrendingUp } from "lucide-react";
 import { useMemo } from "react";
 
-/* Una línea arriba del Resumen, solo de 17:35 a las 9:00: cuánto se han movido hoy tus
-   inversiones. Con los precios que la pestaña Inversiones dejó guardados (sin gráficos). */
+/* Una línea arriba del Resumen, siempre: el último cierre de tus inversiones, con su fecha y
+   cuándo llega el siguiente. Con los precios que la pestaña Inversiones dejó guardados (sin gráficos). */
 const leerPrecios = () => { try { return JSON.parse(localStorage.getItem("finz:precios:v1") || "null"); } catch { return null; } };
 const dia = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 const pct = (v) => (v == null || !isFinite(v) ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %`);
 
 export function LineaCierre({ inversiones, movs, onAbrir }) {
   const c = useMemo(() => {
-    if (!inversiones?.posiciones?.length || !ventanaCierre()) return null;
+    if (!inversiones?.posiciones?.length) return null;
     const datos = conEjemplo(leerPrecios() || { series: {}, meta: {} }, inversiones);
     return cierreDelDia(analizarInversiones(inversiones, datos, movs), datos);
   }, [inversiones, movs]);
@@ -26,6 +26,7 @@ export function LineaCierre({ inversiones, movs, onAbrir }) {
         <span className="block text-xs text-slate-500">Tus inversiones · {c.enCurso ? `al cierre de Europa del ${dia(c.sesion)} (EE. UU. abierta)` : `cierre del ${dia(c.sesion)}`}</span>
         <span className="block text-sm font-semibold" style={{ color: col }}>{c.hoy > 0.5 ? "+" : c.hoy < -0.5 ? "−" : ""}{fmtE0(Math.abs(c.hoy))} ({pct(c.pct)})</span>
         <span className="block truncate text-[11px] text-slate-500">{c.plataformas.filter((g) => Math.abs(g.hoy) >= 0.5).map((g) => `${g.nombre} ${pct(g.pct)}`).join(" · ") || "sin cambios"}</span>
+        <span className="block text-[10px] text-slate-400">{textoProximo(c.proximo)}</span>
       </span>
       <ChevronRight size={18} className="shrink-0 text-slate-400" />
     </button>

@@ -1,12 +1,12 @@
 import { C, aiExplicarInversiones, fmtE0, tnum } from "../core.js";
 import { Card } from "../ui/comunes.jsx";
-import { cierreDelDia, ventanaCierre } from "../inversiones.js";
+import { cierreDelDia, textoProximo } from "../inversiones.js";
 import { TextoIA } from "./inversiones-panel.jsx";
 import { ChevronDown, ChevronRight, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-/* Cierre del día: de 17:35 a las 9:00 del siguiente día de bolsa, arriba de Inversiones. Cuánto
-   se ha movido cada plataforma y, los días con un movimiento notable, por qué (tu IA con búsqueda
+/* Cierre del día, siempre arriba de Inversiones: el último cierre (con su fecha y cuándo llega
+   el siguiente), cuánto se ha movido cada plataforma y, los días con un movimiento notable, por qué (tu IA con búsqueda
    web, una vez por sesión; solo nombres y porcentajes, nunca tus importes). */
 const IA_KEY = "finz:cierre-ia:v1";
 const ABIERTO_KEY = "finz:cierre-abierto";
@@ -19,8 +19,7 @@ const dia = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekd
 export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
   const [, setTic] = useState(0);
   useEffect(() => { const t = setInterval(() => setTic((x) => x + 1), 5 * 60000); return () => clearInterval(t); }, []);
-  const visible = ventanaCierre();
-  const c = useMemo(() => (visible ? cierreDelDia(a, datos) : null), [a, datos, visible]);
+  const c = useMemo(() => cierreDelDia(a, datos), [a, datos, Math.floor(Date.now() / 300000)]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ia, setIa] = useState(leerIA);
   // Plegable: plegado se ve una línea con el total; se recuerda cómo lo dejaste.
   const [abierto, setAbierto] = useState(() => { try { return localStorage.getItem(ABIERTO_KEY) === "1"; } catch { return false; } });
@@ -60,6 +59,7 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
           <h2 className="truncate text-xs font-medium text-slate-500">{c.enCurso ? `Al cierre de Europa · ${dia(c.sesion)} · EE. UU. abierta` : `Cierre del ${dia(c.sesion)}`}</h2>
           <span className="block text-lg font-bold leading-tight" style={{ color: color(c.hoy) }}>{eur(c.hoy)} <span className="text-sm font-semibold">({pct(c.pct)})</span></span>
           <span className="block truncate text-[11px] text-slate-500">{c.plataformas.filter((g) => Math.abs(g.hoy) >= 0.5).map((g) => `${g.nombre} ${pct(g.pct)}`).join(" · ") || "sin cambios"}</span>
+          <span className="block text-[10px] text-slate-400">{textoProximo(c.proximo)}</span>
         </span>
         {abierto ? <ChevronDown size={18} className="shrink-0 text-slate-400" /> : <ChevronRight size={18} className="shrink-0 text-slate-400" />}
       </button>
@@ -91,7 +91,6 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
             : <p className="text-xs text-slate-500">{iaHoy?.error ? `No se pudo: ${iaHoy.error}. ` : ""}<button type="button" className="underline" onClick={pedir}>Explicármelo</button></p>}
         </div>
       )}
-      <p className="mt-2 text-[11px] text-slate-400">Se queda hasta mañana a las 9:00.</p>
       </>}
     </Card>
   );

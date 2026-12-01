@@ -623,24 +623,39 @@ export function ventanaCierre(ahora = new Date()) {
 }
 const esDeEEUU = (f, datos) => divisaDe(f.p, datos) === "USD" && f.p.simbolo && !f.p.simbolo.includes(".");
 
+// Siguiente día de bolsa (lunes a viernes) después de una fecha AAAA-MM-DD.
+const siguienteLaborable = (f) => { let d = sumarDias(f, 1); while ([0, 6].includes(new Date(d + "T12:00:00Z").getUTCDay())) d = sumarDias(d, 1); return d; };
+
+/* Siempre hay un cierre que enseñar: de 17:35 a las 9:00, el de hoy (o el último, en fin de
+   semana); durante la sesión, el del último día de bolsa ya cerrado (el precio que llega mientras
+   cotiza no es un cierre). `proximo`: cuándo llega el siguiente cierre («hoy 17:35», «22:00»…). */
 export function cierreDelDia(a, datos, ahora = new Date()) {
-  const filas = (a?.filas || []).filter((f) => !f.sinPrecio && f.hoy != null && f.fechaPrecio);
-  if (!filas.length) return null;
   const h = horaMadrid(ahora);
-  const acciones = filas.filter((f) => f.p.tipo === "accion");
+  const enVentana = ventanaCierre(ahora);
+  const laborable = h.dow >= 1 && h.dow <= 5;
+  // Con la bolsa abierta (laborable, 9:00–17:35) solo cuentan los precios de días anteriores.
+  const hasta = enVentana ? "9999-12-31" : sumarDias(h.fecha, -1);
+  const filas = (a?.filas || []).filter((f) => !f.sinPrecio && f.unidades > 0).map((f) => {
+    const s = serieEUR(f.p, datos).filter(([d]) => d <= hasta);
+    if (s.length < 2) return null;
+    const [d1, p1] = s[s.length - 1], p0 = s[s.length - 2][1];
+    return { f, fecha: d1, hoy: f.unidades * (p1 - p0), pct: p0 ? p1 / p0 - 1 : null, valor: f.unidades * p1 };
+  }).filter(Boolean);
+  if (!filas.length) return null;
+  const acciones = filas.filter((x) => x.f.p.tipo === "accion");
   // La sesión: el día del último precio de las acciones (sin acciones, el de cualquier producto).
-  const sesion = (acciones.length ? acciones : filas).reduce((mx, f) => (f.fechaPrecio > mx ? f.fechaPrecio : mx), "");
-  const eeuuAbierta = h.dow >= 1 && h.dow <= 5 && h.min >= 15 * 60 + 30 && h.min < 22 * 60 + 5 && sesion === h.fecha;
-  const cuenta = (f) => (f.p.tipo === "accion" ? f.fechaPrecio === sesion : true);
+  const sesion = (acciones.length ? acciones : filas).reduce((mx, x) => (x.fecha > mx ? x.fecha : mx), "");
+  const eeuuAbierta = enVentana && laborable && h.min >= 15 * 60 + 30 && h.min < 22 * 60 + 5 && sesion === h.fecha;
+  const cuenta = (x) => (x.f.p.tipo === "accion" ? x.fecha === sesion : true);
   const porEnt = new Map();
-  for (const f of filas) {
-    const e = f.p.entidad || "Sin entidad";
+  for (const x of filas) {
+    const f = x.f, e = f.p.entidad || "Sin entidad";
     if (!porEnt.has(e)) porEnt.set(e, { nombre: e, hoy: 0, antes: 0, movidos: [], fondosFecha: null, enCurso: 0 });
     const g = porEnt.get(e);
-    if (!cuenta(f)) continue;
-    g.hoy += f.hoy; g.antes += f.valor - f.hoy;
-    if (f.hoyPct != null) g.movidos.push({ id: f.p.id, nombre: f.p.nombre, pct: f.hoyPct, ticker: f.p.simbolo, isin: f.p.isin, tipo: f.p.tipo });
-    if (f.p.tipo !== "accion" && f.fechaPrecio < sesion) g.fondosFecha = !g.fondosFecha || f.fechaPrecio < g.fondosFecha ? f.fechaPrecio : g.fondosFecha;
+    if (!cuenta(x)) continue;
+    g.hoy += x.hoy; g.antes += x.valor - x.hoy;
+    if (x.pct != null) g.movidos.push({ id: f.p.id, nombre: f.p.nombre, pct: x.pct, ticker: f.p.simbolo, isin: f.p.isin, tipo: f.p.tipo });
+    if (f.p.tipo !== "accion" && x.fecha < sesion) g.fondosFecha = !g.fondosFecha || x.fecha < g.fondosFecha ? x.fecha : g.fondosFecha;
     if (eeuuAbierta && f.p.tipo === "accion" && esDeEEUU(f, datos)) g.enCurso++;
   }
   const plataformas = [...porEnt.values()].map((g) => ({ ...g, pct: g.antes ? g.hoy / g.antes : null, movidos: g.movidos.sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).slice(0, 3) }))
@@ -648,9 +663,17 @@ export function cierreDelDia(a, datos, ahora = new Date()) {
   const hoy = plataformas.reduce((t, g) => t + g.hoy, 0), antes = plataformas.reduce((t, g) => t + g.antes, 0);
   const pct = antes ? hoy / antes : null;
   const todos = plataformas.flatMap((g) => g.movidos);
-  // Movimiento notable (para pedir el «por qué» a la IA sin que nadie lo pida): ±1 % en total o
-  // ±3 % en un producto.
   const notable = Math.abs(pct || 0) >= 0.01 || todos.some((x) => Math.abs(x.pct) >= 0.03);
-  return { sesion, hoy, pct, plataformas, enCurso: plataformas.some((g) => g.enCurso), notable,
+  const enCurso = plataformas.some((g) => g.enCurso);
+  // Cuándo llega el siguiente cierre.
+  let proximo;
+  if (enCurso) proximo = { dia: h.fecha, hora: "22:00", que: "cierre de EE. UU." };
+  else if (laborable && !enVentana) proximo = { dia: h.fecha, hora: "17:35", que: "cierre de hoy" };
+  else { const d = laborable && h.min >= 9 * 60 ? siguienteLaborable(h.fecha) : (laborable ? h.fecha : siguienteLaborable(h.fecha)); proximo = { dia: d, hora: "17:35", que: "próximo cierre" }; }
+  proximo.hoy = proximo.dia === h.fecha;
+  return { sesion, hoy, pct, plataformas, enCurso, notable, proximo,
     paraIA: [...todos].filter((x) => Math.abs(x.pct) >= 0.01).sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).slice(0, 6) };
 }
+
+// «Se actualiza hoy a las 17:35» / «… el mar 2 dic a las 17:35» / «Se completa a las 22:00 (cierre de EE. UU.)».
+export const textoProximo = (p) => (!p ? "" : p.hora === "22:00" ? "Se completa a las 22:00, al cierre de EE. UU." : `Se actualiza ${p.hoy ? "hoy" : `el ${new Date(p.dia + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }).replace(",", "")}`} a las ${p.hora}`);

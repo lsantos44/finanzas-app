@@ -158,21 +158,24 @@ test("cierre del día: aparece después del cierre en Inversiones y en Resumen, 
   await page.getByRole("button", { name: /Invers/ }).first().click();
   await expect(page.getByRole("heading", { name: /Cierre del / })).toBeVisible();
   // Plegado: una línea con el total; al tocarla se abre (y se recuerda).
-  await expect(page.getByText(/Se queda hasta mañana a las 9:00/)).toHaveCount(0);
+  await expect(page.getByText(/Lo que más se movió/)).toHaveCount(0);
+  await expect(page.getByText("Se actualiza el mié 25 nov a las 17:35").first()).toBeVisible();
   await page.getByRole("button", { name: /Cierre del /, expanded: false }).click();
-  await expect(page.getByText(/Se queda hasta mañana a las 9:00/)).toBeVisible();
+  await expect(page.getByText(/Lo que más se movió/).first()).toBeVisible();
   // Con los precios ya guardados, la línea del Resumen lleva al cierre.
   await page.getByRole("button", { name: "Resumen", exact: true }).click();
   await page.getByText(/Tus inversiones · cierre del /).click();
   await expect(page.getByRole("heading", { name: /Cierre del / })).toBeVisible();
-  await expect(page.getByText(/Se queda hasta mañana a las 9:00/)).toBeVisible();
+  await expect(page.getByText(/Lo que más se movió/).first()).toBeVisible();
 });
 
-test("cierre del día: a mediodía no aparece", async ({ page }) => {
+test("cierre del día: a mediodía se queda el último cierre, con su fecha y cuándo se actualiza", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-24T11:00:00Z")); // martes 12:00
   await preparar(page);
   await page.goto("/");
   await page.getByRole("button", { name: /Invers/ }).first().click();
-  await expect(page.getByRole("heading", { name: "Qué explica tu resultado" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Cierre del |Al cierre de Europa/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Cierre del lun 23 nov/ })).toBeVisible();
+  await expect(page.getByText("Se actualiza hoy a las 17:35").first()).toBeVisible();
+  await page.getByRole("button", { name: "Resumen", exact: true }).click();
+  await expect(page.getByText(/Tus inversiones · cierre del lun 23 nov/)).toBeVisible();
 });
