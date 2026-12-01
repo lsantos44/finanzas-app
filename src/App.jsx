@@ -17,7 +17,11 @@ import { desenvolver, envolver, guardarLlave, juntarCredencial, leerLlave, nueva
 // (portada, Resumen y lo común) y no con todo de golpe.
 // Si se publicó una versión nueva con la app abierta, los trozos de la anterior ya no existen
 // y abrir una pestaña fallaría: se recarga la página una vez (no en bucle) para traer la nueva.
-const perezoso = (cargar, nombre) => lazy(() => cargar().then((m) => {
+// Con la app ya abierta y sin nada que hacer, se descargan en segundo plano: así abren al
+// instante la primera vez y siguen funcionando si luego te quedas sin conexión.
+const PRECARGA = new Set();
+const precargarTodo = () => { for (const c of PRECARGA) c().catch(() => {}); };
+const perezoso = (cargar, nombre) => (PRECARGA.add(cargar), lazy(() => cargar().then((m) => {
   try { sessionStorage.removeItem("finz:recarga-trozos"); } catch { /* sin almacenamiento */ }
   return { default: m[nombre] };
 }, (e) => {
@@ -25,7 +29,7 @@ const perezoso = (cargar, nombre) => lazy(() => cargar().then((m) => {
     if (!sessionStorage.getItem("finz:recarga-trozos")) { sessionStorage.setItem("finz:recarga-trozos", "1"); window.location.reload(); return new Promise(() => {}); }
   } catch { /* sin almacenamiento: se muestra el error */ }
   throw e;
-}));
+})));
 // Ventanas y pantallas que no hacen falta al abrir: se cargan la primera vez que se enseñan.
 const EmptyState = perezoso(() => import("./ui/portada.jsx"), "EmptyState");
 const AsistenteConexion = perezoso(() => import("./ui/portada.jsx"), "AsistenteConexion");
@@ -195,6 +199,12 @@ function AppMain() {
   /* ---------- Persistencia ---------- */
   const [budgets, setBudgets] = useState({});
   const [booted, setBooted] = useState(false);
+  useEffect(() => {
+    if (!booted) return;
+    const ric = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
+    const t = setTimeout(() => ric(precargarTodo), 2500);
+    return () => clearTimeout(t);
+  }, [booted]);
   const [saveState, setSaveState] = useState("saved");
   const saveTimer = useRef(null);
   const lastSnapRef = useRef(0);
