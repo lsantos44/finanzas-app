@@ -65,26 +65,10 @@ export function usePatrimonio({ assets, inversiones, movs, saldo, saldoSerie }) 
     let cambio = null;
     if (puntos.length >= 2 && (serieSaldo || serieInv || prestamos.length)) {
       const p0 = puntos[0], p1 = puntos[puntos.length - 1];
-      cambio = { desde: p0.d, neto: p1.neto - p0.neto, ahorro: p1.liq - p0.liq, inversiones: p1.inv - p0.inv, deuda: p0.deuda - p1.deuda };
+      cambio = { desde: p0.d, neto: p1.neto - p0.neto, antes: { ...p0, fijos }, ahora: { ...p1, fijos } };
     }
     return { valores, activo, deuda, neto: activo - deuda, prestamos, sinValor, fueraInversion, sinSaldo: !saldo && !ultimoExtracto, saldoDeExtracto: ultimoExtracto ? new Date(ultimoExtracto.d) : null, puntos, cambio };
   }, [assets, inversiones, movs, saldo, saldoSerie]);
-}
-
-function Linea({ puntos }) {
-  if (puntos.length < 3) return null;
-  const W = 300, H = 56, ys = puntos.map((p) => p.neto);
-  const mn = Math.min(...ys), mx = Math.max(...ys), rg = mx - mn || 1;
-  const xy = puntos.map((p, i) => [(i / (puntos.length - 1)) * W, H - 4 - ((p.neto - mn) / rg) * (H - 8)]);
-  const d = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const sube = ys[ys.length - 1] >= ys[0];
-  const col = sube ? C.income : C.expense;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-14 w-full" preserveAspectRatio="none" role="img" aria-label="Evolución de tu patrimonio en los últimos 12 meses">
-      <path d={`${d} L${W},${H} L0,${H} Z`} fill={col} opacity="0.08" />
-      <path d={d} fill="none" stroke={col} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
 }
 
 export function Hipoteca({ asset, e, movs, sinTitulo }) {
@@ -170,15 +154,6 @@ export function PatrimonioCard({ assets, inversiones, movs, saldo, saldoSerie, o
         <span className="text-[11px] text-slate-400">lo que tienes − lo que debes</span>
       </div>
       <div className="mt-1 text-2xl font-semibold" style={{ ...tnum, color: p.neto >= 0 ? C.ink : C.expense }}>{p.neto < 0 ? "−" : ""}{fmtE0(Math.abs(p.neto))}</div>
-      {p.cambio && <p className="text-xs" style={{ ...tnum, color: p.cambio.neto >= 0 ? C.income : C.expense }}>{conSigno(p.cambio.neto)} desde {mesAnio(p.cambio.desde)}</p>}
-      <Linea puntos={p.puntos} />
-      {p.cambio && (
-        <p className="text-[11px] text-slate-500" style={tnum}>
-          De dónde sale: {[p.cambio.ahorro && `ahorro en cuentas ${conSigno(p.cambio.ahorro)}`, p.cambio.inversiones && `inversiones ${conSigno(p.cambio.inversiones)}`, p.cambio.deuda > 0.5 && `deuda devuelta +${fmtE0(p.cambio.deuda)}`].filter(Boolean).join(" · ")}.
-          {(p.valores.inmueble || p.valores.vehiculo) ? " Inmuebles y vehículos, con su valor de hoy." : ""}
-        </p>
-      )}
-
       {/* Reparto */}
       <div className="mt-3 flex h-2.5 overflow-hidden rounded-full" role="img" aria-label="Reparto de lo que tienes">
         {bloques.map((b) => <div key={b.k} style={{ width: `${(b.v / p.activo) * 100}%`, background: b.color }} />)}
@@ -204,6 +179,21 @@ export function PatrimonioCard({ assets, inversiones, movs, saldo, saldoSerie, o
           </button>
         )}
       </div>
+      {p.cambio && (
+        <details className="mt-3 rounded-xl border px-3 py-2" style={{ borderColor: C.line }}>
+          <summary className="cursor-pointer text-xs font-semibold text-slate-700">Hace 12 meses y hoy</summary>
+          <table className="mt-2 w-full text-[11px] sm:text-xs" style={tnum}>
+            <thead><tr className="text-[10px] uppercase tracking-wide text-slate-400"><th className="py-1 text-left font-medium" /><th className="py-1 text-right font-medium">{p.cambio.desde.toLocaleDateString("es-ES", { month: "short", year: "numeric" }).replace(".", "")}</th><th className="py-1 text-right font-medium">Hoy</th><th className="py-1 text-right font-medium">Cambio</th></tr></thead>
+            <tbody className="divide-y" style={{ borderColor: C.line }}>
+              {[["Cuentas", p.cambio.antes.liq, p.cambio.ahora.liq, 1], ["Inversiones", p.cambio.antes.inv, p.cambio.ahora.inv, 1], ["Bienes", p.cambio.antes.fijos, p.cambio.ahora.fijos, 1], ["Deudas", p.cambio.antes.deuda, p.cambio.ahora.deuda, -1]].filter(([, x0, x1]) => x0 || x1).map(([l, x0, x1, sg]) => (
+                <tr key={l}><td className="py-1.5 pr-2 text-slate-600">{l}</td><td className="py-1.5 pl-2 text-right" style={sg < 0 ? { color: C.expense } : undefined}>{fmtE0(x0)}</td><td className="py-1.5 pl-2 text-right" style={sg < 0 ? { color: C.expense } : undefined}>{fmtE0(x1)}</td><td className="py-1.5 pl-2 text-right font-medium" style={{ color: Math.abs(x1 - x0) < 0.5 ? C.muted : (x1 - x0) * sg > 0 ? C.income : C.expense }}>{Math.abs(x1 - x0) < 0.5 ? "=" : conSigno(x1 - x0)}</td></tr>
+              ))}
+              <tr className="font-semibold"><td className="py-1.5 pr-2">Patrimonio</td><td className="py-1.5 pl-2 text-right">{fmtE0(p.cambio.antes.neto)}</td><td className="py-1.5 text-right">{fmtE0(p.cambio.ahora.neto)}</td><td className="py-1.5 text-right" style={{ color: p.cambio.neto >= 0 ? C.income : C.expense }}>{conSigno(p.cambio.neto)}</td></tr>
+            </tbody>
+          </table>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">Las cuentas y las inversiones incluyen todo lo que ha entrado (también una herencia o lo que has invertido), no solo lo que has ganado. Bienes (inmuebles y vehículos), con su valor de hoy.</p>
+        </details>
+      )}
       {(p.sinSaldo || p.saldoDeExtracto || p.sinValor.length > 0 || p.fueraInversion > 0) && (
         <ul className="mt-2 space-y-0.5 text-[11px] text-slate-500">
           {p.sinSaldo && <li>· Falta tu liquidez: conecta tu banco para sumar el saldo de tus cuentas.</li>}
