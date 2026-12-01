@@ -58,6 +58,7 @@ Fecha;Hora;Producto;ISIN;Bolsa de referencia;Centro de ejecución;Número;Precio
     expect(a.saldo).toBeCloseTo(279.2, 2);
     expect(a.impuesto).toBeCloseTo(279.2 * 0.19, 2);
     expect(csvVentas(v)).toContain("279,20");
+    expect(csvVentas([{ ...v[0], nombre: "=HYPERLINK(\"x\")" }])).toContain(`"'=HYPERLINK(""x"")"`);
   });
   it("la cartera usa los lotes: valor con lo que queda, ganancia del periodo sin contar lo puesto", () => {
     const pos = normalizarPosiciones(ps, "2026-11-26").map((p, i) => ({ ...p, simbolo: ["ACM", "OTR"][i] }));
