@@ -1,20 +1,13 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback, lazy, Suspense } from "react";
 
 import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, Moon } from "lucide-react";
-import { carteraEjemplo } from "./inversiones-ejemplo.js";
-import { LineaCierre } from "./ui/cierre-resumen.jsx";
-import { PatrimonioCard } from "./ui/patrimonio.jsx";
-import { BancoConectado, ConectarBanco } from "./ui/conectar-banco.jsx";
-import { ConfirmarDatosActivo, LLEGA_CON_ACTIVO, parseEnlaceActivo } from "./ui/enlace-activo.jsx";
+import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
 import { aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, recoverBackupFromStore, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
-import { INV_VACIO } from "./inversiones.js";
-import { DrillPanel, FiltersBar, MovEditModal, PendientesPanel } from "./ui/movimientos.jsx";
+import { FiltersBar } from "./ui/filtros.jsx";
 import { desenvolver, envolver, guardarLlave, juntarCredencial, leerLlave, nuevaLlave, separarCredencial } from "./cifrado.js";
-import { AceptarInvitacion, LLEGA_CON_INVITACION, parseInvitacion } from "./ui/casa.jsx";
-import { AsistenteConexion, EmptyState, EntrarModal, MappingModal, ValidationModal, VueltaOtroNavegador } from "./ui/portada.jsx";
 
 /* Exportaciones con nombre: no las usa la app, existen para que el banco de pruebas
    ejerza EL MOTOR REAL y no una copia suya que se desincronice con el tiempo. */
@@ -31,6 +24,23 @@ const perezoso = (cargar, nombre) => lazy(() => cargar().then((m) => {
   } catch { /* sin almacenamiento: se muestra el error */ }
   throw e;
 }));
+// Ventanas y pantallas que no hacen falta al abrir: se cargan la primera vez que se enseñan.
+const EmptyState = perezoso(() => import("./ui/portada.jsx"), "EmptyState");
+const AsistenteConexion = perezoso(() => import("./ui/portada.jsx"), "AsistenteConexion");
+const EntrarModal = perezoso(() => import("./ui/portada.jsx"), "EntrarModal");
+const MappingModal = perezoso(() => import("./ui/portada.jsx"), "MappingModal");
+const ValidationModal = perezoso(() => import("./ui/portada.jsx"), "ValidationModal");
+const VueltaOtroNavegador = perezoso(() => import("./ui/portada.jsx"), "VueltaOtroNavegador");
+const DrillPanel = perezoso(() => import("./ui/movimientos.jsx"), "DrillPanel");
+const MovEditModal = perezoso(() => import("./ui/movimientos.jsx"), "MovEditModal");
+const PendientesPanel = perezoso(() => import("./ui/movimientos.jsx"), "PendientesPanel");
+const AceptarInvitacion = perezoso(() => import("./ui/casa.jsx"), "AceptarInvitacion");
+const ConfirmarDatosActivo = perezoso(() => import("./ui/enlace-activo.jsx"), "ConfirmarDatosActivo");
+const ConectarBanco = perezoso(() => import("./ui/conectar-banco.jsx"), "ConectarBanco");
+const BancoConectado = perezoso(() => import("./ui/conectar-banco.jsx"), "BancoConectado");
+const PatrimonioCard = perezoso(() => import("./ui/patrimonio.jsx"), "PatrimonioCard");
+const LineaCierre = perezoso(() => import("./ui/cierre-resumen.jsx"), "LineaCierre");
+const INV_VACIO = { posiciones: [], aportacion: null };
 const ActivosTab = perezoso(() => import("./pestanas/activos.jsx"), "ActivosTab");
 const InversionesTab = perezoso(() => import("./pestanas/inversiones.jsx"), "InversionesTab");
 const GruposTab = perezoso(() => import("./pestanas/activos.jsx"), "GruposTab");
@@ -1707,7 +1717,7 @@ function AppMain() {
   const loadSample = () => {
     try { localStorage.setItem("finz:demo", "1"); } catch { /* sin almacenamiento */ }
     setDemo(true);
-    setInversiones((x) => (x?.posiciones?.length ? x : { posiciones: carteraEjemplo(), aportacion: null }));
+    import("./inversiones-ejemplo.js").then(({ carteraEjemplo }) => setInversiones((x) => (x?.posiciones?.length ? x : { posiciones: carteraEjemplo(), aportacion: null })));
     return startImport(genSampleCSV(), "ejemplo-banco.csv", true);
   };
 
@@ -2490,9 +2500,11 @@ function AppMain() {
       `}</style>
 
       {!hasData ? (
+        <Suspense fallback={<Cargando />}>
         <EmptyState onFiles={handleFiles} onSample={loadSample} error={error} parsing={imp?.phase === "parsing"}
           onSettings={() => setSettingsOpen(true)} onAsistente={abrirConexionBanco} servidorListo={!!(bankCfg.workerUrl && bankCfg.token)}
           onEntrar={() => setEntrarOpen({})} />
+        </Suspense>
       ) : (
         <div className="mx-auto max-w-5xl px-4 pb-24 sm:pb-12">
           <header ref={headerRef} className="sticky top-0 z-20 -mx-4 mb-3 px-4 py-3 text-white shadow-md" style={{ background: `linear-gradient(135deg, ${C.navy} 0%, ${C.navy2} 100%)` }}>
@@ -2581,7 +2593,7 @@ function AppMain() {
               acciones={{ ...(bankCfg.workerUrl && bankCfg.token && !(bankCfg.connections || []).length ? { banco: abrirConexionBanco } : {}), instalar: () => setGuiaInstalar(true), importar: () => document.getElementById("finz-importar")?.click(), pendientes: () => setPendingOpen(true), copia: exportJSON, ia: () => setSettingsOpen("ia"), inversiones: () => setTab("inversiones") }} />
           )}
           {guiaInstalar && <GuiaInstalar onClose={() => setGuiaInstalar(false)} tieneDatos={movs.length > 0} />}
-          {tab === "resumen" && agg && <LineaCierre inversiones={inversiones} movs={movs} onAbrir={() => setTab("inversiones")} />}
+          {tab === "resumen" && agg && <Suspense fallback={null}><LineaCierre inversiones={inversiones} movs={movs} onAbrir={() => setTab("inversiones")} /></Suspense>}
           {tab === "resumen" && agg && (
             <ResumenTab agg={agg} allAgg={allAgg} granularity={granularity} setGranularity={setGranularity} onDrill={setDrill} onPickMonth={onPickMonth}
               outlierMovs={outlierMovs} recurring={recurring} monthlySpark={monthlySpark} saldoSerie={saldoSerie} momDelta={momDelta} alerts={alerts} cierre={cierre && saldoInfo && cierre.saldoReal ? { ...cierre, saldoInfo } : cierre} onOpenPending={() => setPendingOpen(true)} onDismissAlert={dismissAlert} />
@@ -2646,6 +2658,7 @@ function AppMain() {
         </div>
       )}
 
+      <Suspense fallback={null}>
       {hasData && (
         <BarraPestanas variante="abajo" tabs={TABS} tab={tab} onTab={(id) => { setTab(id); setDrill(null); }}
           onReordenar={(ids) => reordenarTabs([...ids, ...ordenarPestanas(ALL_TABS, ordenTabs).map((t) => t.id).filter((x) => !ids.includes(x))])} />
@@ -2746,6 +2759,7 @@ function AppMain() {
           onSave={(data) => (movEdit.mode === "edit" ? editMov(movEdit.mov, data) : addMov(data))}
           onClose={() => setMovEdit(null)} />
       )}
+      </Suspense>
       </>)}
     </div>
   );
