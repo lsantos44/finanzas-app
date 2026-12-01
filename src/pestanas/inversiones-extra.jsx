@@ -214,6 +214,7 @@ export function Renta({ inv, filas, datos, onImportar, onExtranjeras }) {
                   <div key={i} className="flex items-center justify-between gap-3 py-2">
                     <div className="min-w-0">
                       <div className="truncate font-medium">{v.nombre}</div>
+                      {inv.posiciones.find((p) => p.id === v.id)?.costeDesde && <div className="text-[11px]" style={{ color: C.warn }}>Coste de referencia, no el fiscal: pon el real en tu declaración</div>}
                       <div className="text-xs text-slate-500" style={tnum}>{fechaCorta(v.fecha)} · {v.entidad} · vendido por {fmtE0(v.transmision)}, costó {fmtE0(v.adquisicion)}</div>
                       {v.diferida && <div className="text-[11px]" style={{ color: C.warn }}>Aplazada: recompra el {fechaCorta(v.diferida.fecha)}</div>}
                       {v.sinCompra > 0 && <div className="text-[11px]" style={{ color: C.expense }}>Faltan compras en el archivo: importa el histórico completo.</div>}
@@ -245,7 +246,7 @@ export function Renta({ inv, filas, datos, onImportar, onExtranjeras }) {
           <div className="mt-2 divide-y text-sm" style={{ borderColor: C.line }}>
             {sim.posiciones.map((x) => (
               <div key={x.f.p.id} className="flex items-center justify-between gap-3 py-2">
-                <span className="min-w-0 truncate">{x.f.p.nombre}{x.fondo && x.latente > 0 && <span className="block text-[11px] text-slate-400">Traspasándolo a otro fondo no pagas</span>}</span>
+                <span className="min-w-0 truncate">{x.f.p.nombre}{x.f.p.costeDesde ? <span className="block text-[11px]" style={{ color: C.warn }}>Coste de referencia (su valor del {fechaCorta(x.f.p.costeDesde)}): el de Hacienda es otro</span> : x.fondo && x.latente > 0 && <span className="block text-[11px] text-slate-400">Traspasándolo a otro fondo no pagas</span>}</span>
                 <span className="shrink-0 text-right" style={tnum}>
                   <span className="block font-semibold" style={{ color: colorDe(x.latente) }}>{eur0(x.latente)}</span>
                   <span className="block text-[11px] text-slate-500">{x.impuesto > 0.5 ? `pagarías ~${fmtE0(x.impuesto)}` : x.latente < 0 ? "compensa ganancias" : "sin impuesto"}</span>

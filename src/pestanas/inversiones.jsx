@@ -179,12 +179,12 @@ function Detalle({ f, datos, onClose, onEditar, onBorrar, onFecha }) {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Cifra label="Valor">{fmtE(f.valor)}</Cifra>
         <Cifra label="Último cambio" color={colorDe(f.hoy)} sub={pct(f.hoyPct)}>{eur(f.hoy, true)}</Cifra>
-        <Cifra label="G/P desde tu compra" color={colorDe(f.resultado)} sub={f.resultado == null ? "falta el coste" : pct(f.resultadoPct)}>{f.resultado == null ? "–" : eur(f.resultado, true)}</Cifra>
+        <Cifra label={f.p.costeDesde ? "G/P desde que cuenta" : "G/P desde tu compra"} color={colorDe(f.resultado)} sub={f.resultado == null ? "falta el coste" : f.p.costeDesde ? `${pct(f.resultadoPct)} · desde el ${fechaCorta(f.p.costeDesde)}` : pct(f.resultadoPct)}>{f.resultado == null ? "–" : eur(f.resultado, true)}</Cifra>
         <Cifra label="Peso en tu cartera">{pct(f.peso, false)}</Cifra>
       </div>
       {f.precio != null && f.precioMedio != null && (
         <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm" style={{ borderColor: C.line, ...tnum }}>
-          <span><span className="block text-[11px] uppercase tracking-wide text-slate-500">Compraste a</span><span className="font-semibold">{precioEn(f, true)}</span></span>
+          <span><span className="block text-[11px] uppercase tracking-wide text-slate-500">{f.p.costeDesde ? `Valía el ${fechaCorta(f.p.costeDesde)}` : "Compraste a"}</span><span className="font-semibold">{precioEn(f, true)}</span></span>
           <span className="text-slate-400" aria-hidden="true">→</span>
           <span className="text-right"><span className="block text-[11px] uppercase tracking-wide text-slate-500">Hoy está a</span><span className="font-semibold" style={{ color: colorDe(f.resultadoPct) }}>{precioEn(f, false)}</span></span>
         </div>
@@ -263,6 +263,8 @@ function Editor({ inicial, entidades, servidor, onGuardar, onClose }) {
         coste: costeModo === "total" ? p.coste : null,
         costeMedio: costeModo === "medio" && !sinUnidades ? costeMedio : null };
       if (costeModo === "medio" && sinUnidades) datos.coste = p.coste;
+      // Si cambias el coste, ya es el tuyo (no el de referencia de «contar desde hoy»).
+      if (inicial?.costeDesde && (costeModo !== "total" || datos.coste !== inicial.coste)) delete datos.costeDesde;
       const [n] = normalizarPosiciones([datos], dia(new Date()));
       onGuardar({ ...n, id: inicial?.id || n.id });
     } catch (e) { setErr(e.message); }
@@ -630,6 +632,19 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
   const partesMov = nivel.id ? [] : !nivel.e && desglose === "entidad"
     ? a.porEntidad.map((g, i) => ({ k: g.nombre, nombre: g.nombre, entidad: g.nombre, ids: g.filas.map((f) => f.p.id), color: PALETA[i % PALETA.length] }))
     : selFilas.map((f) => ({ k: f.p.id, nombre: f.p.nombre, pos: f.p.id, ids: [f.p.id] }));
+  /* Cuando el coste real no se puede saber (planes de empleado con acciones regaladas, dividendos
+     reinvertidos…): se toma su valor de hoy como coste y su historia empieza hoy. Hacia atrás no
+     cuenta (ni en la G/P ni en los periodos); hacia delante, sí. Se recuerda que es un coste de
+     referencia para que la Renta no lo tome por el fiscal. */
+  const contarDesdeHoy = (fs) => {
+    const hoyIso = dia(new Date());
+    if (!window.confirm(`${fs.map((f) => f.p.nombre).join(", ")}: se toma su valor de hoy (${fmtE0(fs.reduce((t, f) => t + f.valor, 0))}) como lo que te costó y empieza a contar desde hoy.\n\nLo de antes no suma ni resta en tu G/P ni en los periodos. Para Hacienda el coste real es otro: si vendes, la Renta te lo recordará.\n\n¿Continuar?`)) return;
+    const porId = Object.fromEntries(fs.map((f) => [f.p.id, f]));
+    setInversiones((x) => ({ ...x, posiciones: x.posiciones.map((p) => {
+      const f = porId[p.id];
+      return f ? { ...p, coste: Math.round(f.valor * 100) / 100, participaciones: f.unidades || p.participaciones, compra: hoyIso, alta: hoyIso, costeDesde: hoyIso } : p;
+    }) }));
+  };
   const guardarPos = (p) => { setInversiones((x) => ({ ...x, posiciones: x.posiciones.some((q) => q.id === p.id) ? x.posiciones.map((q) => (q.id === p.id ? p : q)) : [...x.posiciones, p] })); setEditando(null); };
   const borrar = (id) => { if (window.confirm("¿Quitar esta posición de tus inversiones?")) { setInversiones((x) => ({ ...x, posiciones: x.posiciones.filter((p) => p.id !== id) })); setAbierta(null); } };
   const importar = (lista, reemplazar, aportacion, parciales = []) => {
@@ -713,7 +728,10 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
                 {sel.sinCoste > 0 && sel.invertido > 0 && (
                   <p className="col-span-3 -mt-1 rounded-lg px-2.5 py-2 text-[11px] leading-relaxed" style={{ ...tnum, background: C.warnSoft, color: C.warn }}>
                     {sel.sinCoste === 1 ? "Un producto no tiene" : `${sel.sinCoste} productos no tienen`} lo que te costó ({sel.sinCosteFilas.map((f) => f.p.nombre).join(", ")}): sus {fmtE0(sel.valorSinCoste)} están en el valor de arriba, pero no en «Invertido» ni en la G/P. Por eso {fmtE0(sel.valor)} − {fmtE0(sel.invertido)} no da la G/P.{" "}
-                    <button type="button" className="font-semibold underline" onClick={() => setEditando(sel.sinCosteFilas[0].p)}>Poner su coste</button>
+                    <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+                      <button type="button" className="font-semibold underline" onClick={() => setEditando(sel.sinCosteFilas[0].p)}>Poner su coste</button>
+                      <button type="button" className="font-semibold underline" onClick={() => contarDesdeHoy(sel.sinCosteFilas)}>Contar desde hoy</button>
+                    </span>
                   </p>
                 )}
               </div>
