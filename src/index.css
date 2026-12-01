@@ -30,3 +30,8 @@
 @keyframes finz-tiembla { 0% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } 100% { transform: rotate(-2deg); } }
 .finz-tiembla { animation: finz-tiembla .28s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .finz-tiembla { animation: none; outline: 1px dashed currentColor; outline-offset: -4px; } }
+
+/* Celebración de un paso completado en la puesta en marcha. */
+@keyframes finz-fiesta { 0% { transform: translateY(-100%); } 12% { transform: translateY(0); } 85% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-100%); opacity: 0; } }
+.finz-fiesta { animation: finz-fiesta 3.5s ease-in-out forwards; }
+@media (prefers-reduced-motion: reduce) { .finz-fiesta { animation: none; } }

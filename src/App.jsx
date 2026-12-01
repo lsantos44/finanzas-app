@@ -4,6 +4,7 @@ import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, M
 import { carteraEjemplo } from "./inversiones-ejemplo.js";
 import { LineaCierre } from "./ui/cierre-resumen.jsx";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
+import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
 import { aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, recoverBackupFromStore, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { INV_VACIO } from "./inversiones.js";
@@ -66,7 +67,7 @@ const DISPOSITIVO = (() => {
   const nav = /CriOS|Chrome/.test(ua) ? "Chrome" : /FxiOS|Firefox/.test(ua) ? "Firefox" : /Edg/.test(ua) ? "Edge" : /Safari/.test(ua) ? "Safari" : "navegador";
   return { id, nombre: `${equipo} · ${instalada ? "app instalada" : nav}` };
 })();
-const textoConflicto = (quien) => `Tienes cambios de este dispositivo que no llegaron a subirse, y ${quien ? `otra copia de la app (${quien})` : "otro dispositivo"} ha guardado después. No se ha perdido nada: decide qué conservar en Ajustes → Sincronizar con tu backend.`;
+const textoConflicto = (quien) => `Tienes cambios de este dispositivo que no llegaron a subirse, y ${quien ? `otra copia de la app (${quien})` : "otro dispositivo"} ha guardado después. No se ha perdido nada: decide qué conservar en Ajustes → Sincronizar con tu servidor.`;
 // La página se está cerrando o recargando: lo que falle a partir de aquí es por eso (el navegador
 // corta las peticiones en curso), no un error del banco ni del servidor.
 let saliendo = false;
@@ -213,7 +214,9 @@ function AppMain() {
   const [imp, setImp] = useState(null);
   const [, setPendingNotice] = useState(0); // el aviso se muestra por otra vía; se conserva el setter
   const [pendingOpen, setPendingOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false); // true o el grupo a abrir ("ia", "sync"…)
+  const [demo, setDemo] = useState(() => { try { return localStorage.getItem("finz:demo") === "1"; } catch { return false; } });
+  const [guiaInstalar, setGuiaInstalar] = useState(false);
   const [error, setError] = useState(null);
   const [filters, setFilters] = useState({ periodType: "month", year: new Date().getFullYear(), month: "", from: "", to: "", cats: new Set(), assetsSel: new Set(), groupsSel: new Set() });
   const sampleRef = useRef(false);
@@ -396,12 +399,13 @@ function AppMain() {
       }
       try {
         const r = await fetch(bankBase() + "/store", { method: "DELETE", headers: bankHeaders() });
-        if (!r.ok) throw new Error("el backend devolvió " + r.status);
+        if (!r.ok) throw new Error("el servidor devolvió " + r.status);
       } catch (e) { setError("No se ha podido borrar tu copia del servidor (" + e.message + "). Lo de este dispositivo sí se ha borrado; vuelve a intentarlo desde Ajustes."); }
       try { window.localStorage.removeItem(BANK_KEY); window.localStorage.removeItem(SYNC_KEY); } catch { /* sin acceso */ }
       setBankCfg(loadBank()); setSyncCfg(loadSync());
     }
-    try { window.localStorage.removeItem(CHATS_KEY); } catch { /* sin acceso */ }
+    try { window.localStorage.removeItem(CHATS_KEY); window.localStorage.removeItem("finz:demo"); } catch { /* sin acceso */ }
+    setDemo(false);
     setChatStore(() => { const c = newConv(); return { convs: [c], activeId: c.id }; });
     bootProtectRef.current = false; // borrado explícito: deja de proteger la copia previa
     await STORE.del(STORE_KEYS.movs);
@@ -418,6 +422,7 @@ function AppMain() {
   }, []);
 
   const exportJSON = useCallback(() => {
+    try { localStorage.setItem("finz:ultima-copia", String(Date.now())); } catch { /* noop */ }
     try {
       const cfg = JSON.parse(serializeCfg({ rules, assets, groups, budgets, reducible, aiOn, ai, aiProfiles, aiDetail, ruleStats, materialidad, assetMem, inversiones }));
       // Privacidad: la clave de API NO viaja en la copia exportada (podrías compartir el
@@ -514,7 +519,7 @@ function AppMain() {
 
   const syncPushUnaVez = useCallback(async ({ silent, force, payload } = {}) => {
     const url = bankBase();
-    if (!url) { if (!silent) setSyncMsg({ kind: "err", text: "Pon la URL del backend (tu Worker) en la sección de arriba." }); return; }
+    if (!url) { if (!silent) setSyncMsg({ kind: "err", text: "Pon la URL del servidor (tu Worker) en la sección de arriba." }); return; }
     setSyncBusy(true); if (!silent) setSyncMsg(null);
     const t0 = Date.now();
     try {
@@ -569,7 +574,7 @@ function AppMain() {
         setSyncMsg({ kind: "err", text: `${quien ? `Otra copia de la app (${quien})` : "Otro dispositivo"} guardó después que tú${data.updatedAt ? ` (${new Date(data.updatedAt).toLocaleString("es-ES")})` : ""}. No he subido nada: elige abajo qué conservar.` });
         return { conflict: true, quien };
       }
-      if (!res.ok) throw new Error(data.error || "el backend devolvió " + res.status);
+      if (!res.ok) throw new Error(data.error || "el servidor devolvió " + res.status);
       // Lo pendiente queda subido, salvo que hayas cambiado algo mientras tanto.
       const pend = Number(loadSync().pendiente) || 0;
       persistSync({ version: data.version, lastPush: Date.now(), firma: firmaSync(cuerpo), ...(pend && pend <= t0 ? { pendiente: null } : {}) });
@@ -591,13 +596,13 @@ function AppMain() {
 
   const syncPull = useCallback(async ({ silent, confirmReplace } = {}) => {
     const url = bankBase();
-    if (!url) { if (!silent) setSyncMsg({ kind: "err", text: "Pon la URL del backend (tu Worker) en la sección de arriba." }); return; }
+    if (!url) { if (!silent) setSyncMsg({ kind: "err", text: "Pon la URL del servidor (tu Worker) en la sección de arriba." }); return; }
     setSyncBusy(true); if (!silent) setSyncMsg(null);
     try {
       const res = await bankFetch("/store", 30000);
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "el backend devolvió " + res.status);
-      if (data.empty) { if (!silent) setSyncMsg({ kind: "info", text: "Tu Worker aún no tiene copia. Pulsa «Guardar» para crear la primera." }); return { ok: false, empty: true, text: "Tu backend responde, pero aún no tiene ninguna copia. Guárdala primero desde el dispositivo donde tienes tus datos." }; }
+      if (!res.ok) throw new Error(data.error || "el servidor devolvió " + res.status);
+      if (data.empty) { if (!silent) setSyncMsg({ kind: "info", text: "Tu Worker aún no tiene copia. Pulsa «Guardar» para crear la primera." }); return { ok: false, empty: true, text: "Tu servidor responde, pero aún no tiene ninguna copia. Guárdala primero desde el dispositivo donde tienes tus datos." }; }
       // Traer REEMPLAZA lo local: se confirma siempre que haya algo que perder.
       const locales = stateRef.current?.movs?.length || 0;
       if (confirmReplace && locales && !window.confirm(`Vas a reemplazar los ${nfNum.format(locales)} movimientos de este dispositivo por la copia del servidor (versión ${data.version}).\n\n¿Continuar?`)) {
@@ -631,7 +636,7 @@ function AppMain() {
     try {
       const r = await bankFetch("/store/history", 20000);
       const d = await r.json().catch(() => ({}));
-      return r.ok ? { versions: d.versions || [] } : { error: d.error || "el backend devolvió " + r.status };
+      return r.ok ? { versions: d.versions || [] } : { error: d.error || "el servidor devolvió " + r.status };
     } catch (e) { return { error: e.message }; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -644,7 +649,7 @@ function AppMain() {
     try {
       const r = await bankFetch("/store/history?version=" + encodeURIComponent(v.version), 30000);
       const data = await r.json().catch(() => ({}));
-      if (!r.ok || !data.payload) throw new Error(data.error || "el backend devolvió " + r.status);
+      if (!r.ok || !data.payload) throw new Error(data.error || "el servidor devolvió " + r.status);
       const n = applyBackupPayload(data.payload);
       setSyncBusy(false);
       // Se sube la versión recuperada tal cual (con la conexión bancaria de ahora, sin token):
@@ -805,7 +810,7 @@ function AppMain() {
   const [entrarOpen, setEntrarOpen] = useState(null); // null | { inicial?: {u,t}, auto?: bool }
   const entrar = useCallback(async (u, t) => {
     const prev = loadBank(), prevSync = loadSync();
-    if (!/^https:\/\//.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) return { ok: false, text: "La dirección del backend debe empezar por https://." };
+    if (!/^https:\/\//.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) return { ok: false, text: "La dirección del servidor debe empezar por https://." };
     // Cambiar de servidor manda tus datos a otro sitio: un enlace ajeno no debe poder hacerlo
     // sin que lo veas. Se enseña el servidor de antes y el nuevo.
     const host = (x) => { try { return new URL(x).host; } catch { return x; } };
@@ -824,8 +829,8 @@ function AppMain() {
     setBankCfg(loadBank());
     try {
       const st = await bankFetch("/store/status", 20000);
-      if (st.status === 401) return deshacer({ ok: false, text: "El backend responde, pero el token no es correcto." });
-      if (!st.ok) return deshacer({ ok: false, text: `El backend devolvió ${st.status}. Revisa la dirección.` });
+      if (st.status === 401) return deshacer({ ok: false, text: "El servidor responde, pero el token no es correcto." });
+      if (!st.ok) return deshacer({ ok: false, text: `El servidor devolvió ${st.status}. Revisa la dirección.` });
     } catch (e) { return deshacer({ ok: false, text: "No se pudo contactar con el backend: " + e.message }); }
     const r = await syncPull({ confirmReplace: true });
     if (!r?.ok) return deshacer(r || { ok: false, text: "No se pudo traer la copia." });
@@ -897,7 +902,7 @@ function AppMain() {
 
   const diagnostico = () => {
     const b = loadBank(), sy = loadSync();
-    const host = (() => { try { return new URL(b.workerUrl).host; } catch { return b.workerUrl ? "(dirección no válida)" : "(sin backend)"; } })();
+    const host = (() => { try { return new URL(b.workerUrl).host; } catch { return b.workerUrl ? "(dirección no válida)" : "(sin servidor)"; } })();
     const fecha = (t) => (t ? new Date(t).toISOString() : null);
     return JSON.stringify({
       generado: new Date().toISOString(), app: BUILD_STAMP, navegador: navigator.userAgent, almacenamiento: STORE.kind, guardado: saveState,
@@ -906,7 +911,7 @@ function AppMain() {
       backend: { host, version: backendInfo?.version || (backendInfo?.viejo ? "antigua" : null), rasgos: backendInfo?.rasgos || null },
       sincronizacion: { automatica: !!sy.auto, version: sy.version || 0, pendiente: !!sy.pendiente, ultimaSubida: fecha(sy.lastPush), ultimaBajada: fecha(sy.lastPull), conflicto: !!syncConflict },
       bancos: (b.connections || []).map((c) => ({ banco: c.aspsp || "(sin nombre)", cuentaElegida: !!c.accountUid, ultimaConsulta: fecha(c.lastSync), ultimoMovimiento: c.lastNewest || null, caducado: !!c.expired, limiteDiario: c.limitedAt || null, error: c.lastError || null })),
-      revisionAutomatica: cronInfo ? (cronInfo.viejo ? "backend antiguo" : { cuando: fecha(cronInfo.at), nuevos: cronInfo.nuevos, errores: cronInfo.errores, omitidas: cronInfo.omitidas }) : null,
+      revisionAutomatica: cronInfo ? (cronInfo.viejo ? "servidor antiguo" : { cuando: fecha(cronInfo.at), nuevos: cronInfo.nuevos, errores: cronInfo.errores, omitidas: cronInfo.omitidas }) : null,
       ia: { activa: !!aiOn, proveedor: ai?.provider, modelo: ai?.model || null, servidor: (() => { try { return ai?.baseUrl ? new URL(ai.baseUrl).host : null; } catch { return null; } })(), detalle: !!aiDetail },
     }, null, 2);
   };
@@ -922,7 +927,7 @@ function AppMain() {
   const [bankAddCountry, setBankAddCountry] = useState("ES");
   const [bankAddSel, setBankAddSel] = useState("");          // banco elegido para añadir
   const [bankDiag, setBankDiag] = useState(null);            // salida cruda del diagnóstico
-  const [asistenteOpen, setAsistenteOpen] = useState(false); // asistente de conexión del backend
+  const [asistenteOpen, setAsistenteOpen] = useState(false); // asistente de conexión del servidor
   const [bankAddPsu, setBankAddPsu] = useState("personal");  // titular: personal o empresa
 
   const [vueltaAjena, setVueltaAjena] = useState(null); // URL de vuelta del banco caída en otro navegador
@@ -1022,11 +1027,11 @@ function AppMain() {
 
   const bankLoadAspsps = useCallback(async (country) => {
     const url = bankBase();
-    if (!url) { setBankMsg({ kind: "err", text: "Pon la URL del backend (tu Worker)." }); return; }
+    if (!url) { setBankMsg({ kind: "err", text: "Pon la URL del servidor (tu Worker)." }); return; }
     setBankBusy(true); setBankMsg(null);
     try {
       const res = await bankFetch(`/bank/aspsps?country=${encodeURIComponent(country || "ES")}`, 25000);
-      if (!res.ok) throw new Error("el backend devolvió " + res.status);
+      if (!res.ok) throw new Error("el servidor devolvió " + res.status);
       const data = await res.json();
       const list = Array.isArray(data) ? data : (data.aspsps || []);
       const names = [...new Set(list.map((a) => a.name).filter(Boolean))].sort((x, y) => x.localeCompare(y, "es"));
@@ -1040,7 +1045,7 @@ function AppMain() {
   // existe (renovar permiso) en vez de dar de alta otra.
   const bankStartAuth = useCallback((aspsp, country, reconnectId, psu) => {
     const url = bankBase();
-    if (!url) { setBankMsg({ kind: "err", text: "Pon la URL del backend (tu Worker)." }); return; }
+    if (!url) { setBankMsg({ kind: "err", text: "Pon la URL del servidor (tu Worker)." }); return; }
     if (!aspsp) { setBankMsg({ kind: "err", text: "Elige un banco de la lista." }); return; }
     const cty = (country || "ES").toUpperCase();
     // El pending tiene que estar EN DISCO antes de abandonar la página: persistBank solo
@@ -1082,7 +1087,7 @@ function AppMain() {
   // de ver el error real de Enable Banking sin abrir la consola del navegador.
   const bankDiagnose = useCallback(async () => {
     const url = bankBase();
-    if (!url) { setBankMsg({ kind: "err", text: "Pon la URL del backend (tu Worker)." }); return; }
+    if (!url) { setBankMsg({ kind: "err", text: "Pon la URL del servidor (tu Worker)." }); return; }
     setBankBusy(true); setBankMsg(null);
     const probe = async (label, path) => {
       try {
@@ -1122,7 +1127,7 @@ function AppMain() {
     setBankBusy(true); setBankMsg(null);
     try {
       const res = await bankFetch(`/bank/accounts?session=${encodeURIComponent(conn.sessionId)}`, 30000);
-      if (!res.ok) throw new Error("el backend devolvió " + res.status);
+      if (!res.ok) throw new Error("el servidor devolvió " + res.status);
       const data = await res.json();
       const list = Array.isArray(data.accounts) ? data.accounts : [];
       setBankAccountsByConn((m) => ({ ...m, [connId]: list }));
@@ -1278,7 +1283,7 @@ function AppMain() {
       let accUid = conn.accountUid || "";
       if (!accUid && conn.accountIban) {
         const ra = await bankFetch(`/bank/accounts?session=${encodeURIComponent(conn.sessionId)}`, 25000);
-        if (!ra.ok) throw new Error("no se pudo comprobar qué cuenta sincronizar: el backend devolvió " + ra.status);
+        if (!ra.ok) throw new Error("no se pudo comprobar qué cuenta sincronizar: el servidor devolvió " + ra.status);
         const la = (await ra.json()).accounts || [];
         const match = la.find((a) => a.iban && a.iban === conn.accountIban);
         if (!match) throw new Error(`la cuenta que sigues (IBAN ...${conn.accountIban.slice(-6)}) no aparece en la sesión nueva. Pulsa «Ver cuentas» y vuelve a elegirla; no sincronizo para no mezclar las dos cuentas.`);
@@ -1310,7 +1315,7 @@ function AppMain() {
       const errs = Array.isArray(data.errors) ? data.errors.map((x) => (x && x.error) || String(x)) : [];
       // Y el backend puede devolver 200 con el error dentro (sesión muerta en Enable Banking).
       // Sin esto la app cantaba «sin novedades» durante meses con el permiso caducado.
-      const inner = data.error || data.message || errs[0] || (data.ok === false ? "el backend devolvió ok:false" : null);
+      const inner = data.error || data.message || errs[0] || (data.ok === false ? "el servidor devolvió ok:false" : null);
       if (!rows.length && inner) throw Object.assign(new Error(String(inner)), { httpStatus: 200 });
       const n = ingestBankMovements(rows, conn.aspsp || "Banco");
       const noId = Number(data.noId) || 0;
@@ -1429,7 +1434,7 @@ function AppMain() {
         } else if (list.length > 1) {
           setBankMsg({ kind: "info", text: `Banco conectado. Tienes ${list.length} cuentas: elige en el desplegable cuál seguir y pulsa Sincronizar.` });
         } else if (!r.ok) {
-          setBankMsg({ kind: "err", text: `Banco conectado, pero no he podido ver tus cuentas (el backend respondió ${r.status}). Pulsa «Ver cuentas» y luego Sincronizar.` });
+          setBankMsg({ kind: "err", text: `Banco conectado, pero no he podido ver tus cuentas (el servidor respondió ${r.status}). Pulsa «Ver cuentas» y luego Sincronizar.` });
         }
       } catch (e) { setBankMsg({ kind: "err", text: "Banco conectado, pero no he podido ver tus cuentas: " + e.message + ". Pulsa «Ver cuentas» y luego Sincronizar." }); }
     })();
@@ -1584,7 +1589,15 @@ function AppMain() {
     setImp({ phase: "validate", fileName, rows, val: { movs: fresh, skipped, mismatches, fileName, dupes }, cols, dataStart });
   };
 
+  // La demo no pasa por la comprobación: con datos inventados esa pantalla solo es un paso más.
+  useEffect(() => {
+    if (imp?.phase === "validate" && sampleRef.current) applyImport(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imp?.phase]);
+
   const handleFiles = async (fileList) => {
+    // Un archivo de verdad: ya no son datos de ejemplo (la demo se quita con «Empezar con mis datos»).
+    if (demo) { try { localStorage.removeItem("finz:demo"); } catch { /* noop */ } setDemo(false); }
     const file = fileList[0];
     if (!file) return;
     setError(null);
@@ -1613,6 +1626,8 @@ function AppMain() {
 
   // La demo trae también una cartera de inversión de ejemplo (si no tienes inversiones).
   const loadSample = () => {
+    try { localStorage.setItem("finz:demo", "1"); } catch { /* sin almacenamiento */ }
+    setDemo(true);
     setInversiones((x) => (x?.posiciones?.length ? x : { posiciones: carteraEjemplo(), aportacion: null }));
     return startImport(genSampleCSV(), "ejemplo-banco.csv", true);
   };
@@ -2428,7 +2443,7 @@ function AppMain() {
                 </button>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-white/10 focus-within:ring-2 focus-within:ring-white/60" style={{ background: "rgba(255,255,255,.14)" }}>
                   <Plus size={15} /> <span className="hidden sm:inline">Añadir CSV</span><span className="sm:hidden">CSV</span>
-                  <input type="file" accept=".csv,.txt,.tsv,.xlsx,.xls,.xlsm,.ods,.json,text/csv,text/plain,text/tab-separated-values,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,text/comma-separated-values,application/octet-stream" className="sr-only" onChange={(e) => { if (e.target.files.length) handleFiles(e.target.files); e.target.value = ""; }} />
+                  <input id="finz-importar" type="file" accept=".csv,.txt,.tsv,.xlsx,.xls,.xlsm,.ods,.json,text/csv,text/plain,text/tab-separated-values,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,text/comma-separated-values,application/octet-stream" className="sr-only" onChange={(e) => { if (e.target.files.length) handleFiles(e.target.files); e.target.value = ""; }} />
                 </label>
                 {movsPend.length > 0 && (
                   <button type="button" onClick={() => setPendingOpen(true)} aria-label="Movimientos por clasificar"
@@ -2480,6 +2495,13 @@ function AppMain() {
           )}
 
           <Suspense fallback={<Cargando />}>
+          {tab === "resumen" && agg && demo && <AvisoDemo onEmpezar={async () => { if (window.confirm("Se borran los datos de ejemplo y vuelves a la pantalla de inicio para traer los tuyos. ¿Seguimos?")) await wipeAll(); }} />}
+          {tab === "resumen" && agg && !demo && (
+            <PuestaEnMarcha
+              estado={{ tieneDatos: movs.length > 0, pendientes: movsPend.length, aSalvo: !!syncCfg.auto || !!(() => { try { return localStorage.getItem("finz:ultima-copia"); } catch { return null; } })(), ia: !!aiOn, inversiones: !!inversiones?.posiciones?.length }}
+              acciones={{ instalar: () => setGuiaInstalar(true), importar: () => document.getElementById("finz-importar")?.click(), pendientes: () => setPendingOpen(true), copia: exportJSON, ia: () => setSettingsOpen("ia"), inversiones: () => setTab("inversiones") }} />
+          )}
+          {guiaInstalar && <GuiaInstalar onClose={() => setGuiaInstalar(false)} tieneDatos={movs.length > 0} />}
           {tab === "resumen" && agg && <LineaCierre inversiones={inversiones} movs={movs} onAbrir={() => setTab("inversiones")} />}
           {tab === "resumen" && agg && (
             <ResumenTab agg={agg} allAgg={allAgg} granularity={granularity} setGranularity={setGranularity} onDrill={setDrill} onPickMonth={onPickMonth}
@@ -2557,7 +2579,7 @@ function AppMain() {
             catch (e) { setImp(null); setError("Error al procesar las columnas: " + e.message); }
           }} />
       )}
-      {imp?.phase === "validate" && (
+      {imp?.phase === "validate" && !sampleRef.current && (
         <ValidationModal val={imp.val}
           onCancel={() => { setImp(null); sampleRef.current = false; }}
           onRemap={() => setImp({ phase: "mapping", fileName: imp.fileName, rows: imp.rows, analysis: { cols: imp.cols, headerIdx: imp.dataStart - 1 } })}
@@ -2588,7 +2610,7 @@ function AppMain() {
       )}
       {settingsOpen && (
         <Suspense fallback={null}>
-        <SettingsModal onClose={() => setSettingsOpen(false)} storeKind={STORE.kind} saveState={saveState}
+        <SettingsModal onClose={() => setSettingsOpen(false)} abrirInicial={typeof settingsOpen === "string" ? settingsOpen : null} storeKind={STORE.kind} saveState={saveState}
           theme={theme} setTheme={setTheme} upcoming={upcoming}
           movsCount={movs.length} aiOn={aiOn} setAiOn={setAiOn} ai={ai} setAi={setAi} aiDetail={aiDetail} setAiDetail={setAiDetail}
           aiProfiles={aiProfiles} onSaveAiProfile={saveAiProfile} onActivateAiProfile={activateAiProfile} onDeleteAiProfile={deleteAiProfile}
