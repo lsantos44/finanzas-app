@@ -2,7 +2,7 @@ import { parseEnlaceActivo } from "../ui/enlace-activo.jsx";
 import { Hipoteca } from "../ui/patrimonio.jsx";
 import { C, nombreActivo, CATEGORIES_GASTO, CATEGORIES_INGRESO, EMOJI_CHOICES, GROUP_COLORS, GROUP_EMOJI, RENTA_CONCEPTO, RENTA_CUOTA, RENTA_REVISAR, TIPOS_ACTIVO, calcImputacion, calcRentaInmueble, catColor, fmtE0, fmtPct, monthsCoveredOf, movInGroup, r2, rentaConceptos, tipoActivo, tnum } from "../core.js";
 import { Btn, Card, Modal, Seg, useBackClose } from "../ui/comunes.jsx";
-import { ArrowDownRight, ArrowUpRight, Car, ChevronRight, Download, FileText, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
+import { Car, ChevronDown, ChevronRight, Download, FileText, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { estadoPrestamo, mesAnio, prestamoValido } from "../prestamo.js";
 import { InmuebleGraficas } from "./activos-inmueble.jsx";
@@ -395,251 +395,162 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
     const ingreso = agg.byAssetIncome.get(a.name) || 0;
     const netoAnual = ((allAgg.byAssetIncome.get(a.name) || 0) - (allAgg.byAsset.get(a.name) || 0)) * factorDe(a);
     return { a, gasto, ingreso, neto: ingreso - gasto, netoAnual, rent: a.value ? netoAnual / a.value : null };
-  }).sort((x, y) => y.neto - x.neto);
-  const totIng = resumen.reduce((s, r) => s + r.ingreso, 0);
-  const totGas = resumen.reduce((s, r) => s + r.gasto, 0);
-  const valorados = resumen.filter((r) => r.a.value);
-  const totValor = valorados.reduce((s, r) => s + r.a.value, 0);
-  const totRent = totValor ? valorados.reduce((s, r) => s + r.netoAnual, 0) / totValor : null;
+  }).sort((x, y) => (y.a.value || 0) - (x.a.value || 0) || y.gasto - x.gasto);
 
-  // Selección de activos para ver su subtotal («todos los alquileres», «todos los vehículos»…).
-  // Se recalcula sola al cambiar el periodo o los datos, y se recuerda en este navegador.
-  const [sel, setSelRaw] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem("finz:activos-sel") || "[]")); } catch { return new Set(); } });
-  const setSel = (next) => { setSelRaw(next); try { localStorage.setItem("finz:activos-sel", JSON.stringify([...next])); } catch { /* sin almacenamiento */ } };
-  const toggleSel = (id) => { const n = new Set(sel); n.has(id) ? n.delete(id) : n.add(id); setSel(n); };
-  const atajos = [
-    ...(assets.some((a) => a.uso === "alquiler") ? [{ l: "🔑 Alquileres", ids: assets.filter((a) => a.uso === "alquiler").map((a) => a.id) }] : []),
-    ...TIPOS_ACTIVO.map((t) => ({ l: t.l, ids: assets.filter((a) => tipoActivo(a) === t.v).map((a) => a.id) })).filter((x) => x.ids.length),
+  // Filtro por tipo (una sola elección): filtra la lista y las cifras de arriba. Se recuerda.
+  const [filtro, setFiltroRaw] = useState(() => { try { return localStorage.getItem("finz:activos-filtro") || "todos"; } catch { return "todos"; } });
+  const setFiltro = (v) => { setFiltroRaw(v); try { localStorage.setItem("finz:activos-filtro", v); } catch { /* sin almacenamiento */ } };
+  const filtros = [
+    { v: "todos", l: "Todos", ids: assets.map((a) => a.id) },
+    ...(assets.some((a) => a.uso === "alquiler") ? [{ v: "alquiler", l: "🔑 En alquiler", ids: assets.filter((a) => a.uso === "alquiler").map((a) => a.id) }] : []),
+    ...TIPOS_ACTIVO.map((t) => ({ v: t.v, l: t.l, ids: assets.filter((a) => tipoActivo(a) === t.v).map((a) => a.id) })).filter((x) => x.ids.length),
   ];
-  const mismo = (ids) => ids.length === sel.size && ids.every((id) => sel.has(id));
-  const elegidos = resumen.filter((r) => sel.has(r.a.id));
-  const sub = elegidos.length ? (() => {
-    const ing = elegidos.reduce((t, r) => t + r.ingreso, 0), gas = elegidos.reduce((t, r) => t + r.gasto, 0);
-    const conValor = elegidos.filter((r) => r.a.value);
-    const valor = conValor.reduce((t, r) => t + r.a.value, 0);
-    return { n: elegidos.length, ing, gas, neto: ing - gas, netoAnual: elegidos.reduce((t, r) => t + r.netoAnual, 0), valor, rent: valor ? conValor.reduce((t, r) => t + r.netoAnual, 0) / valor : null, sinValor: elegidos.length - conValor.length };
-  })() : null;
+  const fActivo = filtros.find((x) => x.v === filtro) || filtros[0];
+  const visibles = resumen.filter((r) => fActivo.ids.includes(r.a.id));
+  // Abiertos: con un solo activo, abierto; si no, todos plegados (la lista es el vistazo).
+  const [abiertos, setAbiertos] = useState(() => new Set(assets.length === 1 ? [assets[0].id] : []));
+  const alternar = (id) => setAbiertos((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const deudaDe = (a) => (a.prestamo ? estadoPrestamo(a.prestamo)?.deuda || 0 : 0);
+  const kpi = {
+    valor: visibles.reduce((t, r) => t + (r.a.value || 0), 0),
+    deuda: visibles.reduce((t, r) => t + deudaDe(r.a), 0),
+    gasto: visibles.reduce((t, r) => t + r.gasto, 0),
+    ingreso: visibles.reduce((t, r) => t + r.ingreso, 0),
+  };
+  const USO = { alquiler: "🔑 En alquiler", vivienda: "Vivienda habitual", segunda: "Sin alquilar" };
+  const Tile = ({ l, v, c, sub: s }) => (
+    <div className="min-w-0 px-3 py-2.5">
+      <div className="truncate text-[11px] font-medium text-slate-500">{l}</div>
+      <div className="truncate text-base font-semibold tracking-tight" style={{ ...tnum, color: c || C.ink }}>{v}</div>
+      {s && <div className="truncate text-[10px] text-slate-400">{s}</div>}
+    </div>
+  );
 
   return (
-    <div className="space-y-4 anim-rise">
+    <div className="space-y-3 anim-rise">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="max-w-xl text-sm text-slate-500">Un activo agrupa lo que ingresa y cuesta algo tuyo (un piso en alquiler, el coche, la mascota…). Abajo, el detalle y la proyección anual de cada uno.</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {assets.some((a) => a.uso === "alquiler" || a.uso === "segunda") && <Btn onClick={() => setReport(true)}><FileText size={15} /> Informe por inmueble</Btn>}
-          <Btn kind="primary" onClick={() => setEditing("new")}><Plus size={15} /> Nuevo activo</Btn>
+        {assets.length > 1 ? (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar activos">
+            {filtros.map((x) => (
+              <button key={x.v} type="button" onClick={() => setFiltro(x.v)} aria-pressed={fActivo.v === x.v}
+                className="rounded-full border px-3 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                style={fActivo.v === x.v ? { background: C.accent, color: "#fff", borderColor: C.accent } : { borderColor: C.line, color: C.ink, background: C.surface }}>
+                {x.l}{x.v !== "todos" && <span className="ml-1 opacity-70">{x.ids.length}</span>}
+              </button>
+            ))}
+          </div>
+        ) : <span />}
+        <div className="flex gap-2">
+          {assets.some((a) => a.uso === "alquiler" || a.uso === "segunda") && <Btn size="sm" onClick={() => setReport(true)}><FileText size={14} /> Informe para la Renta</Btn>}
+          <Btn size="sm" kind="primary" onClick={() => setEditing("new")}><Plus size={14} /> Nuevo</Btn>
         </div>
       </div>
 
       {assets.length === 0 ? (
-        <Card className="p-10 text-center"><Car size={28} className="mx-auto mb-2 text-slate-300" /><p className="text-sm text-slate-500">Aún no tienes activos. Crea uno (por ejemplo «Coche») y elige qué categorías agrupa.</p></Card>
+        <Card className="p-8 text-center">
+          <Car size={28} className="mx-auto mb-2 text-slate-300" />
+          <p className="text-sm font-medium">Tu casa, tu coche, un piso en alquiler…</p>
+          <p className="mt-1 text-xs text-slate-500">Cada activo reúne lo que te cuesta y lo que te da, y si tiene hipoteca, cuánto te queda.</p>
+          <Btn kind="primary" className="mt-3" onClick={() => setEditing("new")}><Plus size={14} /> Crear el primero</Btn>
+        </Card>
       ) : (<>
-        {/* Atajos de selección y subtotal de lo seleccionado. */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Seleccionar activos">
-          <span className="text-xs text-slate-500">Sumar:</span>
-          {atajos.map((x) => (
-            <button key={x.l} type="button" onClick={() => setSel(mismo(x.ids) ? new Set() : new Set(x.ids))} aria-pressed={mismo(x.ids)}
-              className="rounded-full border px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              style={mismo(x.ids) ? { background: C.accent, color: "#fff", borderColor: C.accent } : { borderColor: C.line, color: C.ink }}>
-              {x.l} <span className="opacity-70">{x.ids.length}</span>
-            </button>
-          ))}
-          {sel.size > 0 && <button type="button" onClick={() => setSel(new Set())} className="px-1.5 text-xs text-slate-500 hover:underline">Quitar selección</button>}
-        </div>
-        {sub && (
-          <Card className="p-3" style={{ borderColor: C.accent }}>
-            <div className="mb-1.5 text-xs font-semibold text-slate-700">{sub.n === 1 ? "1 activo seleccionado" : `${sub.n} activos seleccionados`} <span className="font-normal text-slate-500">· {periodLabel}</span></div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-4" style={tnum}>
-              <div><div className="text-[11px] text-slate-500">Ingresos</div><div className="font-semibold" style={{ color: C.income }}>{fmtE0(sub.ing)}</div></div>
-              <div><div className="text-[11px] text-slate-500">Gastos</div><div className="font-semibold" style={{ color: C.expense }}>{fmtE0(sub.gas)}</div></div>
-              <div><div className="text-[11px] text-slate-500">Neto del periodo</div><div className="font-semibold" style={{ color: sub.neto >= 0 ? C.income : C.expense }}>{sub.neto >= 0 ? "+" : ""}{fmtE0(sub.neto)}</div></div>
-              <div><div className="text-[11px] text-slate-500">Neto al año (estimado)</div><div className="font-semibold" style={{ color: sub.netoAnual >= 0 ? C.income : C.expense }}>{sub.netoAnual >= 0 ? "+" : ""}{fmtE0(sub.netoAnual)}</div></div>
-              {sub.valor > 0 && <div><div className="text-[11px] text-slate-500">Valor</div><div className="font-semibold">{fmtE0(sub.valor)}</div></div>}
-              {sub.rent != null && <div><div className="text-[11px] text-slate-500">Rent. neta/año</div><div className="font-semibold" style={{ color: sub.rent >= 0 ? C.income : C.expense }}>{fmtPct(sub.rent)}</div></div>}
-            </div>
-            {sub.sinValor > 0 && sub.valor > 0 && <p className="mt-1.5 text-[11px] text-slate-500">La rentabilidad solo incluye los que tienen valor ({sub.n - sub.sinValor} de {sub.n}).</p>}
-          </Card>
-        )}
-
-        {/* Tabla resumen: todos los activos de un vistazo, ingresos y gastos por separado.
-            Cada celda de importe lleva a sus movimientos (por signo). */}
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-xs uppercase tracking-wide text-slate-400" style={{ borderColor: C.line }}>
-                  <th className="w-8 py-2 pl-3"><input type="checkbox" className="accent-blue-600" aria-label="Seleccionar todos" checked={sel.size > 0 && assets.every((a) => sel.has(a.id))} onChange={(e) => setSel(e.target.checked ? new Set(assets.map((a) => a.id)) : new Set())} /></th>
-                  <th className="px-3 py-2 text-left font-medium">Activo</th>
-                  <th className="px-3 py-2 text-right font-medium">Ingresos</th>
-                  <th className="px-3 py-2 text-right font-medium">Gastos</th>
-                  <th className="px-3 py-2 text-right font-medium">Neto</th>
-                  <th className="px-3 py-2 text-right font-medium" title="Rendimiento neto anual sobre el valor del activo">Rent. neta/año</th>
-                </tr>
-              </thead>
-              <tbody>
-                {resumen.map(({ a, gasto, ingreso, neto, rent }) => (
-                  <tr key={a.id} className="border-b last:border-0 hover:bg-slate-50" style={{ borderColor: C.line, ...(sel.has(a.id) ? { background: C.accentSoft } : {}) }}>
-                    <td className="py-2 pl-3"><input type="checkbox" className="accent-blue-600" aria-label={`Seleccionar ${a.name}`} checked={sel.has(a.id)} onChange={() => toggleSel(a.id)} /></td>
-                    <td className="px-3 py-2"><button type="button" onClick={() => setEditing(a)} className="text-left font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded" title="Ver / editar este activo"><span className="mr-1.5">{a.emoji}</span>{a.name}</button></td>
-                    <td className="px-3 py-2 text-right" style={tnum}>
-                      {ingreso > 0
-                        ? <button type="button" onClick={() => onDrill({ type: "asset", key: a.name, sign: "in", label: `${a.emoji} ${a.name} · ingresos` })} className="font-medium hover:underline" style={{ color: C.income }}>{fmtE0(ingreso)}</button>
-                        : <span className="text-slate-300">–</span>}
-                    </td>
-                    <td className="px-3 py-2 text-right" style={tnum}>
-                      {gasto > 0
-                        ? <button type="button" onClick={() => onDrill({ type: "asset", key: a.name, sign: "out", label: `${a.emoji} ${a.name} · gastos` })} className="font-medium hover:underline" style={{ color: C.expense }}>{fmtE0(gasto)}</button>
-                        : <span className="text-slate-300">–</span>}
-                    </td>
-                    <td className="px-3 py-2 text-right font-semibold" style={{ ...tnum, color: neto >= 0 ? C.income : C.expense }}>{neto >= 0 ? "+" : ""}{fmtE0(neto)}</td>
-                    <td className="px-3 py-2 text-right" style={tnum}>
-                      {rent == null
-                        ? <button type="button" onClick={() => setEditing(a)} className="text-[11px] text-slate-400 hover:underline" title="Pon su valoración para calcular la rentabilidad">sin valor</button>
-                        : <span className="font-medium" style={{ color: rent >= 0 ? C.income : C.expense }}>{fmtPct(rent)}</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                {sub && sub.n < assets.length && (
-                  <tr className="border-t font-semibold" style={{ borderColor: C.lineStrong, background: C.accentSoft }}>
-                    <td />
-                    <td className="px-3 py-2 text-left" style={{ color: C.accent }}>Seleccionados ({sub.n})</td>
-                    <td className="px-3 py-2 text-right" style={{ ...tnum, color: C.income }}>{fmtE0(sub.ing)}</td>
-                    <td className="px-3 py-2 text-right" style={{ ...tnum, color: C.expense }}>{fmtE0(sub.gas)}</td>
-                    <td className="px-3 py-2 text-right" style={{ ...tnum, color: sub.neto >= 0 ? C.income : C.expense }}>{sub.neto >= 0 ? "+" : ""}{fmtE0(sub.neto)}</td>
-                    <td className="px-3 py-2 text-right" style={tnum}>{sub.rent == null ? <span className="text-slate-300">–</span> : <span style={{ color: sub.rent >= 0 ? C.income : C.expense }}>{fmtPct(sub.rent)}</span>}</td>
-                  </tr>
-                )}
-                <tr className="border-t font-semibold" style={{ borderColor: C.lineStrong }}>
-                  <td />
-                  <td className="px-3 py-2 text-left text-slate-500">Total</td>
-                  <td className="px-3 py-2 text-right" style={{ ...tnum, color: C.income }}>{fmtE0(totIng)}</td>
-                  <td className="px-3 py-2 text-right" style={{ ...tnum, color: C.expense }}>{fmtE0(totGas)}</td>
-                  <td className="px-3 py-2 text-right" style={{ ...tnum, color: totIng - totGas >= 0 ? C.income : C.expense }}>{totIng - totGas >= 0 ? "+" : ""}{fmtE0(totIng - totGas)}</td>
-                  <td className="px-3 py-2 text-right" style={{ ...tnum, color: (totRent || 0) >= 0 ? C.income : C.expense }}>{totRent == null ? <span className="text-slate-300">–</span> : fmtPct(totRent)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-          <div className="border-t px-3 py-1.5 text-[11px] text-slate-400" style={{ borderColor: C.line }}>Importes del periodo seleccionado; la rentabilidad, anual sobre el valor del activo. Toca un importe para ver sus movimientos.</div>
+        <Card className="grid grid-cols-3 divide-x" style={{ borderColor: C.line }}>
+          <Tile l="Valen" v={kpi.valor ? fmtE0(kpi.valor) : "–"} sub={kpi.deuda > 0 ? `debes ${fmtE0(kpi.deuda)}` : null} />
+          <Tile l="Gastos" v={fmtE0(kpi.gasto)} c={kpi.gasto ? C.expense : C.muted} sub={periodLabel} />
+          {kpi.ingreso > 0
+            ? <Tile l="Ingresos" v={fmtE0(kpi.ingreso)} c={C.income} sub={`neto ${kpi.ingreso - kpi.gasto >= 0 ? "+" : "−"}${fmtE0(Math.abs(kpi.ingreso - kpi.gasto))}`} />
+            : <Tile l="Al año" v={fmtE0(visibles.reduce((t, r) => t + (allAgg.byAsset.get(r.a.name) || 0) * factorDe(r.a), 0))} sub="gasto estimado" />}
         </Card>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          {assets.map((a) => {
-            const real = agg.byAsset.get(a.name) || 0;
+        <div className="space-y-2">
+          {visibles.map(({ a, gasto: real, ingreso: ingresoReal, neto: netoReal }) => {
+            const abierto = abiertos.has(a.id);
             const full = allAgg.byAsset.get(a.name) || 0;
             const factorA = factorDe(a);
             const proj = full * factorA;
-            const incomeFull = allAgg.byAssetIncome.get(a.name) || 0;
-            const incomeProj = incomeFull * factorA;
-            const ingresoReal = agg.byAssetIncome.get(a.name) || 0;
-            const netoReal = ingresoReal - real;
+            const incomeProj = (allAgg.byAssetIncome.get(a.name) || 0) * factorA;
             const netProj = incomeProj - proj;
-            // Composición del gasto del PERIODO (coherente con las cifras de arriba),
-            // no el histórico anualizado: cada categoría como parte del 100% del gasto.
             const desglose = [...(agg.byAssetCat.get(a.name) || new Map()).entries()].filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
-            const maxIG = Math.max(ingresoReal, real, 1);
-            const grossYield = a.value ? incomeProj / a.value : null;
-            const netYield = a.value ? netProj / a.value : null;
-            const costPct = a.value ? proj / a.value : null;
+            const ep = a.prestamo ? estadoPrestamo(a.prestamo) : null;
+            const vivienda = a.uso === "vivienda";
+            const sub = [USO[a.uso] || TIPOS_ACTIVO.find((t) => t.v === tipoActivo(a))?.l.replace(/^\S+\s/, ""), ep && ep.deuda > 0 ? "con hipoteca" : null].filter(Boolean).join(" · ");
             return (
-              <Card key={a.id} className="p-5">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2.5"><span className="text-2xl">{a.emoji}</span><div><h3 className="font-semibold">{nombreActivo(a)}</h3><p className="text-xs text-slate-400">{a.categories.length ? a.categories.join(" · ") : "Solo movimientos asignados a mano"}</p></div></div>
-                  <button type="button" onClick={() => setEditing(a)} aria-label={`Editar ${a.name}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Pencil size={15} /></button>
-                </div>
+              <Card key={a.id} className="overflow-hidden">
+                <button type="button" onClick={() => alternar(a.id)} aria-expanded={abierto}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-2xl" style={{ background: C.surfaceAlt }}>{a.emoji}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{nombreActivo(a)}</span>
+                    <span className="block truncate text-xs text-slate-500">{sub}</span>
+                  </span>
+                  <span className="shrink-0 text-right" style={tnum}>
+                    <span className="block font-semibold">{a.value ? fmtE0(a.value) : <span className="text-xs font-normal text-slate-400">sin valor</span>}</span>
+                    <span className="block text-xs" style={{ color: ingresoReal > 0 ? (netoReal >= 0 ? C.income : C.expense) : real > 0 ? C.expense : C.muted }}>
+                      {ingresoReal > 0 ? `neto ${netoReal >= 0 ? "+" : "−"}${fmtE0(Math.abs(netoReal))}` : real > 0 ? `−${fmtE0(real)}` : "sin gastos"}
+                    </span>
+                  </span>
+                  <ChevronDown size={16} className="shrink-0 text-slate-400 transition-transform" style={{ transform: abierto ? "rotate(180deg)" : "none" }} />
+                </button>
 
-                {/* Lo primero y en grande: lo que entra y lo que sale en el periodo. */}
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Ingresos actuales</div>
-                    <div className="text-2xl font-semibold tracking-tight" style={{ ...tnum, color: ingresoReal > 0 ? C.income : C.faint }}>{fmtE0(ingresoReal)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Gastos actuales</div>
-                    <div className="text-2xl font-semibold tracking-tight" style={{ ...tnum, color: real > 0 ? C.expense : C.faint }}>{fmtE0(real)}</div>
-                  </div>
-                </div>
-                <div className="mt-1 text-xs text-slate-500">Neto del periodo: <span className="font-semibold" style={{ ...tnum, color: netoReal >= 0 ? C.income : C.expense }}>{netoReal >= 0 ? "+" : ""}{fmtE0(netoReal)}</span></div>
-
-                {a.value != null && (
-                  <div className="mt-4 rounded-xl p-3" style={{ background: C.accentSoft }}>
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">Valor actual</span>
-                      <span className="text-lg font-semibold" style={{ ...tnum, color: C.accent }}>{fmtE0(a.value)}</span>
-                    </div>
-                    {incomeProj > 0 ? (
-                      <div className="mt-2 grid grid-cols-2 gap-2 text-center">
-                        <div className="rounded-lg p-2" style={{ background: C.surface }}>
-                          <div className="text-[10px] font-medium uppercase text-slate-400">Rent. bruta</div>
-                          <div className="text-sm font-semibold" style={{ ...tnum, color: C.income }}>{fmtPct(grossYield)}</div>
-                          <div className="text-[10px] text-slate-400" style={tnum}>{fmtE0(incomeProj)}/año</div>
+                {abierto && (
+                  <div className="space-y-4 border-t px-4 pb-4 pt-3" style={{ borderColor: C.line }}>
+                    {/* El periodo: lo que entra y lo que sale. */}
+                    <div className="grid grid-cols-3 gap-2" style={tnum}>
+                      {ingresoReal > 0 && <button type="button" onClick={() => onDrill({ type: "asset", key: a.name, sign: "in", label: `${a.emoji} ${a.name} · ingresos` })} className="rounded-xl p-2 text-left hover:bg-slate-50" style={{ background: C.surfaceAlt }}>
+                        <div className="text-[10px] text-slate-500">Ingresos</div><div className="font-semibold" style={{ color: C.income }}>{fmtE0(ingresoReal)}</div><div className="truncate text-[10px] text-slate-400">{periodLabel}</div></button>}
+                      <button type="button" onClick={() => onDrill({ type: "asset", key: a.name, sign: "out", label: `${a.emoji} ${a.name} · gastos` })} className="rounded-xl p-2 text-left hover:bg-slate-50" style={{ background: C.surfaceAlt }}>
+                        <div className="text-[10px] text-slate-500">Gastos</div><div className="font-semibold" style={{ color: real ? C.expense : C.muted }}>{fmtE0(real)}</div><div className="truncate text-[10px] text-slate-400">{periodLabel}</div></button>
+                      <div className="rounded-xl p-2" style={{ background: C.surfaceAlt }}>
+                        <div className="text-[10px] text-slate-500">{ingresoReal > 0 ? "Neto al año" : "Al año"}</div>
+                        <div className="font-semibold" style={{ color: ingresoReal > 0 ? (netProj >= 0 ? C.income : C.expense) : C.ink }}>{ingresoReal > 0 ? `${netProj >= 0 ? "+" : "−"}${fmtE0(Math.abs(netProj))}` : fmtE0(proj)}</div>
+                        <div className="text-[10px] text-slate-400">estimado</div>
+                      </div>
+                      {/* Rentabilidad: solo si da algo o podría darlo (no en tu vivienda). */}
+                      {!vivienda && a.value > 0 && incomeProj > 0 && (
+                        <div className="rounded-xl p-2" style={{ background: C.surfaceAlt }}>
+                          <div className="text-[10px] text-slate-500">Rentabilidad neta</div>
+                          <div className="font-semibold" style={{ color: netProj >= 0 ? C.income : C.expense }}>{fmtPct(netProj / a.value)}</div>
+                          <div className="text-[10px] text-slate-400">bruta {fmtPct(incomeProj / a.value)}</div>
                         </div>
-                        <div className="rounded-lg p-2" style={{ background: C.surface }}>
-                          <div className="text-[10px] font-medium uppercase text-slate-400">Rent. neta</div>
-                          <div className="text-sm font-semibold" style={{ ...tnum, color: netYield >= 0 ? C.income : C.expense }}>{fmtPct(netYield)}</div>
-                          <div className="text-[10px] text-slate-400" style={tnum}>{fmtE0(netProj)}/año</div>
+                      )}
+                    </div>
+
+                    {desglose.length > 0 && real > 0 && (
+                      <div>
+                        <div className="flex h-2.5 w-full overflow-hidden rounded-full" role="img" aria-label="En qué se va el gasto">
+                          {desglose.map(([cat, v]) => <div key={cat} style={{ width: `${(v / real) * 100}%`, background: catColor(cat) }} title={`${cat}: ${fmtE0(v)}`} />)}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-600" style={tnum}>
+                          {desglose.slice(0, 5).map(([cat, v]) => <span key={cat} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: catColor(cat) }} />{cat} {fmtE0(v)}</span>)}
+                          {desglose.length > 5 && <span className="text-slate-400">+{desglose.length - 5}</span>}
                         </div>
                       </div>
-                    ) : (
-                      <div className="mt-1.5 text-xs text-slate-500" style={tnum}>Cuesta mantenerlo <span className="font-semibold" style={{ color: C.expense }}>{fmtPct(costPct)}</span> de su valor al año ({fmtE0(proj)}/año)</div>
                     )}
-                  </div>
-                )}
-                {/* La hipoteca, aquí, en la ficha de lo que financia: es su sitio. */}
-                {(() => {
-                  const ep = a.prestamo ? estadoPrestamo(a.prestamo) : null;
-                  if (ep) return <div className="mt-4"><Hipoteca asset={a} e={ep} sinTitulo /></div>;
-                  if (tipoActivo(a) !== "inmueble" && tipoActivo(a) !== "vehiculo") return null;
-                  return (
-                    <button type="button" onClick={() => { setAbrirPrestamo(true); setEditing(a); }}
-                      className="mt-4 flex w-full items-center gap-2 rounded-xl border border-dashed px-3 py-2.5 text-left text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.lineStrong }}>
-                      <Plus size={15} style={{ color: C.accent }} />
-                      <span><span className="font-medium" style={{ color: C.accent }}>Añadir hipoteca o préstamo</span><span className="block text-[11px] text-slate-500">Lo que te queda, cuándo terminas, intereses y qué pasa si amortizas.</span></span>
-                    </button>
-                  );
-                })()}
-                {(a.prestamo || a.compra) && <InmuebleGraficas a={a} />}
-                {/* Ingresos vs gastos del periodo, en barra, para compararlos de un vistazo. */}
-                <div className="mt-4 space-y-2">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="w-16 shrink-0 text-slate-500">Ingresos</span>
-                    <span className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(ingresoReal / maxIG) * 100}%`, background: C.income }} /></span>
-                    <span className="w-16 shrink-0 text-right font-medium" style={{ ...tnum, color: ingresoReal > 0 ? C.income : C.faint }}>{fmtE0(ingresoReal)}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="w-16 shrink-0 text-slate-500">Gastos</span>
-                    <span className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(real / maxIG) * 100}%`, background: C.expense }} /></span>
-                    <span className="w-16 shrink-0 text-right font-medium" style={{ ...tnum, color: real > 0 ? C.expense : C.faint }}>{fmtE0(real)}</span>
-                  </div>
-                </div>
 
-                {/* Composición del 100 % del gasto: una barra apilada por categoría + leyenda
-                    con importe y % (comunidad, impuestos…). Sustituye a la barra incremental. */}
-                {desglose.length > 0 && real > 0 && (
-                  <div className="mt-4">
-                    <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-400">Cómo se compone el gasto</div>
-                    <div className="flex h-3 w-full overflow-hidden rounded-full" role="img" aria-label="Composición del gasto por categoría">
-                      {desglose.map(([cat, v]) => <div key={cat} style={{ width: `${(v / real) * 100}%`, background: catColor(cat) }} title={`${cat}: ${fmtE0(v)} (${Math.round((v / real) * 100)} %)`} />)}
-                    </div>
-                    <div className="mt-2 space-y-1">
-                      {desglose.slice(0, 6).map(([cat, v]) => (
-                        <div key={cat} className="flex items-center gap-2 text-xs">
-                          <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: catColor(cat) }} />
-                          <span className="min-w-0 flex-1 truncate text-slate-600">{cat}</span>
-                          <span className="shrink-0 text-slate-400" style={tnum}>{Math.round((v / real) * 100)} %</span>
-                          <span className="w-16 shrink-0 text-right text-slate-600" style={tnum}>{fmtE0(v)}</span>
-                        </div>
-                      ))}
-                      {desglose.length > 6 && <div className="pl-4 text-[11px] text-slate-400">y {desglose.length - 6} categorías más</div>}
+                    {ep ? (
+                      <details className="group rounded-xl border" style={{ borderColor: C.line }}>
+                        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm [&::-webkit-details-marker]:hidden" style={tnum}>
+                          <span className="font-semibold">Hipoteca</span>
+                          <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{ep.quedan ? `te quedan ${fmtE0(ep.deuda)} · hasta ${ep.fin.toLocaleDateString("es-ES", { month: "short", year: "numeric" }).replace(".", "")}` : "pagada"}</span>
+                          <ChevronDown size={15} className="shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+                        </summary>
+                        <div className="px-3 pb-3"><Hipoteca asset={a} e={ep} sinTitulo /></div>
+                      </details>
+                    ) : (tipoActivo(a) === "inmueble" || tipoActivo(a) === "vehiculo") && (
+                      <button type="button" onClick={() => { setAbrirPrestamo(true); setEditing(a); }} className="inline-flex items-center gap-1 text-xs font-medium hover:underline" style={{ color: C.accent }}>
+                        <Plus size={13} /> Añadir hipoteca o préstamo
+                      </button>
+                    )}
+
+                    {(a.prestamo || a.compra) && <InmuebleGraficas a={a} />}
+
+                    <div className="flex flex-wrap items-center gap-2 border-t pt-3" style={{ borderColor: C.line }}>
+                      <Btn size="sm" onClick={() => onDrill({ type: "asset", key: a.name, label: `${a.emoji} ${a.name}` })}>Movimientos <ChevronRight size={13} /></Btn>
+                      <Btn size="sm" kind="subtle" onClick={() => setEditing(a)}><Pencil size={13} /> Editar</Btn>
+                      <span className="ml-auto truncate text-[10px] text-slate-400">{a.categories.length ? a.categories.join(" · ") : "Solo lo asignado a mano"}</span>
                     </div>
                   </div>
                 )}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {incomeProj > 0 && <Btn size="sm" onClick={() => onDrill({ type: "asset", key: a.name, sign: "in", label: `${a.emoji} ${a.name} · ingresos` })}><ArrowUpRight size={13} /> Ingresos</Btn>}
-                  {real > 0 && <Btn size="sm" onClick={() => onDrill({ type: "asset", key: a.name, sign: "out", label: `${a.emoji} ${a.name} · gastos` })}><ArrowDownRight size={13} /> Gastos</Btn>}
-                  <Btn size="sm" kind="subtle" onClick={() => onDrill({ type: "asset", key: a.name, label: `${a.emoji} ${a.name}` })}>Todo <ChevronRight size={13} /></Btn>
-                </div>
               </Card>
             );
           })}

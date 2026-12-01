@@ -1,28 +1,28 @@
 import { test, expect } from "@playwright/test";
 
-test("Activos: seleccionar varios suma sus importes", async ({ page }) => {
+test("Activos: filtrar por tipo cambia la lista y las cifras, y se recuerda", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
   const secciones = page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true });
   await secciones.getByRole("button", { name: /Activos/ }).click();
-  // Atajo «Vehículos»: selecciona el coche y enseña el subtotal.
-  await page.getByRole("button", { name: /Vehículos/ }).click();
-  await expect(page.getByText(/1 activo seleccionado/)).toBeVisible();
-  // Añadir otro a mano: ahora son dos.
-  await page.getByRole("checkbox", { name: "Seleccionar Casa" }).check();
-  await expect(page.getByText(/2 activos seleccionados/)).toBeVisible();
-  await expect(page.getByText(/Seleccionados \(2\)/)).toBeVisible();
-  // Se recuerda al volver.
+  const filas = page.locator("button[aria-expanded]");
+  const todos = await filas.count();
+  expect(todos).toBeGreaterThan(1);
+  await page.getByRole("group", { name: "Filtrar activos" }).getByRole("button", { name: /Vehículos/ }).click();
+  await expect(filas).toHaveCount(1);
   await page.reload();
   await secciones.getByRole("button", { name: /Activos/ }).click();
-  await expect(page.getByText(/2 activos seleccionados/)).toBeVisible();
+  await expect(filas).toHaveCount(1);
+  await page.getByRole("group", { name: "Filtrar activos" }).getByRole("button", { name: "Todos" }).click();
+  await expect(filas).toHaveCount(todos);
 });
 
 test("Activos: el detalle de ingresos/gastos no desplaza la página de lado", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
   await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
-  await page.locator("table tbody button", { hasText: "€" }).nth(0).click();
+  await page.locator("button[aria-expanded]").first().click();
+  await page.getByRole("button", { name: /^Gastos\s/ }).first().click();
   const panel = page.getByRole("dialog", { name: /Movimientos de/ });
   await expect(panel).toBeVisible();
   // La página de detrás queda bloqueada y nada sobresale de lado, ni durante la animación.
@@ -40,7 +40,8 @@ test("dividir un movimiento entre dos categorías", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
   await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
-  await page.locator("table tbody button", { hasText: "€" }).nth(0).click();
+  await page.locator("button[aria-expanded]").first().click();
+  await page.getByRole("button", { name: /^Gastos\s/ }).first().click();
   const panel = page.getByRole("dialog", { name: /Movimientos de/ });
   await panel.getByRole("button", { name: "Dividir movimiento" }).first().click();
   await panel.getByRole("button", { name: "Guardar división" }).click();

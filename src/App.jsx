@@ -2569,8 +2569,7 @@ function AppMain() {
           {tab === "resumen" && agg && <LineaCierre inversiones={inversiones} movs={movs} onAbrir={() => setTab("inversiones")} />}
           {tab === "resumen" && agg && (
             <ResumenTab agg={agg} allAgg={allAgg} granularity={granularity} setGranularity={setGranularity} onDrill={setDrill} onPickMonth={onPickMonth}
-              outlierMovs={outlierMovs} recurring={recurring} monthlySpark={monthlySpark} saldoSerie={saldoSerie} momDelta={momDelta} alerts={alerts} cierre={cierre && saldoInfo && cierre.saldoReal ? { ...cierre, saldoInfo } : cierre} onOpenPending={() => setPendingOpen(true)} onDismissAlert={dismissAlert}
-              patrimonio={<PatrimonioCard assets={assets} inversiones={inversiones} movs={movs} saldo={bankSaldo} saldoSerie={saldoSerie} onIr={setTab} />} />
+              outlierMovs={outlierMovs} recurring={recurring} monthlySpark={monthlySpark} saldoSerie={saldoSerie} momDelta={momDelta} alerts={alerts} cierre={cierre && saldoInfo && cierre.saldoReal ? { ...cierre, saldoInfo } : cierre} onOpenPending={() => setPendingOpen(true)} onDismissAlert={dismissAlert} />
           )}
           {tab === "analisis" && agg && (
             <div className="space-y-4 anim-rise">
@@ -2586,6 +2585,7 @@ function AppMain() {
                 <p className="mb-3 text-xs text-slate-500">Gastos por supra categoría → categoría → comercio (o por activo), e ingresos por origen. Respeta los filtros de arriba.</p>
                 <HierarchyExplorer parts={agg.parts} assets={assets} onDrill={setDrill} />
               </Card>
+              <PatrimonioCard assets={assets} inversiones={inversiones} movs={movs} saldo={bankSaldo} saldoSerie={saldoSerie} onIr={setTab} />
             </div>
           )}
           {tab === "clasificar" && agg && <ClasificacionTab movs={filteredMovs} assets={assets} groups={groups}

@@ -20,21 +20,21 @@ async function preparar(page, { conPrestamo }) {
   }, [HOY, conPrestamo]);
 }
 
-test("Resumen: patrimonio con hipoteca, entre la evolución del gasto y el gasto por activo", async ({ page }) => {
+test("Análisis: patrimonio al final, con su hipoteca que lleva a Activos", async ({ page }) => {
   await preparar(page, { conPrestamo: true });
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Tu patrimonio" })).toHaveCount(0); // ya no está en Resumen
+  await page.locator('nav[aria-label="Secciones"]:visible').getByRole("button", { name: /Análisis/ }).click();
   await expect(page.getByRole("heading", { name: "Tu patrimonio" })).toBeVisible();
-  // Orden: Evolución del gasto → Tu patrimonio → Gasto por activo
-  const ys = await Promise.all(["Evolución del gasto", "Tu patrimonio", "Gasto por activo"].map(async (t) => (await page.getByRole("heading", { name: t }).boundingBox()).y));
+  const ys = await Promise.all(["Desglose jerárquico", "Tu patrimonio"].map(async (t) => (await page.getByRole("heading", { name: t }).boundingBox()).y));
   expect(ys[0]).toBeLessThan(ys[1]);
-  expect(ys[1]).toBeLessThan(ys[2]);
   // En Resumen, una línea por hipoteca que lleva a su ficha.
   await expect(page.getByText(/Hipoteca · Piso de prueba/)).toBeVisible();
   await expect(page.getByText(/cuota 36 de 300/)).toBeVisible();
-  await expect(page.getByText("Deudas", { exact: true })).toBeVisible();
+  await expect(page.getByText("Deudas", { exact: true }).first()).toBeVisible();
   await page.getByText(/Hipoteca · Piso de prueba/).click();
-  // En Activos, el detalle dentro de la ficha del piso.
-  await expect(page.getByRole("heading", { name: "Hipoteca", exact: true })).toBeVisible();
+  // En Activos, dentro de la ficha del piso (con un solo activo, abierta) y plegada.
+  await page.locator("summary", { hasText: "Hipoteca" }).click();
   await expect(page.getByText(/Tipo implícito/)).toBeVisible();
   await expect(page.getByText(/son intereses/)).toBeVisible();
   await expect(page.getByText(/Último cargo en tu banco/)).toHaveCount(0); // en Activos no se cruzan movimientos
@@ -46,7 +46,6 @@ test("Resumen: patrimonio con hipoteca, entre la evolución del gasto y el gasto
 test("Activos: añadir la hipoteca en la ficha con vista previa del tipo", async ({ page }) => {
   await preparar(page, { conPrestamo: false });
   await page.goto("/");
-  await expect(page.getByText(/¿Tienes hipoteca o un préstamo\?/)).toBeVisible();
   await page.locator('nav[aria-label="Secciones"]:visible').getByRole("button", { name: /Activos/ }).click();
   await page.getByRole("button", { name: /Añadir hipoteca o préstamo/ }).click();
   await page.getByLabel(/Apodo o dirección/).fill("Calle de Prueba 1");
@@ -57,8 +56,8 @@ test("Activos: añadir la hipoteca en la ficha con vista previa del tipo", async
   await expect(page.getByText(/Tipo de interés que sale/)).toBeVisible();
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).assets[0].prestamo || null)).toMatchObject({ capital: 180000, cuota: 800, plazo: 300, pagadas: 36 });
-  await expect(page.getByRole("heading", { name: "Piso de prueba (Calle de Prueba 1)" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Hipoteca", exact: true })).toBeVisible();
+  await expect(page.getByText("Piso de prueba (Calle de Prueba 1)")).toBeVisible();
+  await expect(page.locator("summary", { hasText: "Hipoteca" })).toBeVisible();
 });
 
 test("un enlace con datos de un activo: se revisa, se aplica y la ficha enseña sus gráficas", async ({ page }) => {
