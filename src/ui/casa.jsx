@@ -3,28 +3,13 @@ import { Btn, Modal } from "./comunes.jsx";
 import { CompartirAcceso } from "./portada.jsx";
 import { Check, Lock, Trash2, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { enlaceInvitacion } from "../enlaces.js";
+export { LLEGA_CON_INVITACION, enlaceInvitacion, parseInvitacion } from "../enlaces.js";
 
 /* Personas de casa: quien instaló el servidor invita a otra persona (su pareja, por ejemplo) a usar
    la app con un espacio propio en ese mismo servidor. La invitada no tiene que montar nada: abre un
    enlace y empieza. Su copia va cifrada con una llave de su dispositivo (ver cifrado.js), así que
    ni quien la invita puede leerla. Se comparte el servidor, no los datos. */
-
-const INVITA_KEY = "invitacion";
-const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const unb64u = (t) => decodeURIComponent(escape(atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4))));
-
-export const enlaceInvitacion = (u, t, nombre) => `${window.location.origin}/#${INVITA_KEY}=${b64u(JSON.stringify({ v: 1, u, t, n: nombre }))}`;
-export function parseInvitacion(text) {
-  try {
-    const m = String(text || "").match(new RegExp(INVITA_KEY + "=([A-Za-z0-9_-]+)"));
-    if (!m) return null;
-    const j = JSON.parse(unb64u(m[1]));
-    const u = String(j.u || "").trim().replace(/\/+$/, "");
-    if (!/^https?:\/\//.test(u) || !j.t) return null;
-    return { u, t: String(j.t), n: String(j.n || "").slice(0, 40) };
-  } catch { return null; }
-}
-export const LLEGA_CON_INVITACION = typeof window !== "undefined" && new RegExp(INVITA_KEY + "=").test(window.location.hash);
 
 /* Ajustes → Tus datos y sincronización. Solo lo ve quien instaló el servidor (el servidor contesta
    403 a una invitada, y entonces no se pinta nada). */
