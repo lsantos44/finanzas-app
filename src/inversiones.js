@@ -470,6 +470,8 @@ export function normalizarPosiciones(lista, hoy) {
     // Desde cuándo lo tienes (primera compra): la evolución de tu posición empieza ese día.
     const compra = leerFecha(x.compra);
     if (compra) p.compra = compra;
+    // Coste de referencia: su valor de ese día, cuando el real no se sabe («contar desde hoy»).
+    if (/^\d{4}-\d{2}-\d{2}$/.test(x.costeDesde || "")) p.costeDesde = x.costeDesde;
     if (x.divisa) p.divisa = String(x.divisa).slice(0, 3);
     const part = num(x.participaciones), val = num(x.valorAlta), peso = num(x.pesoObjetivo);
     // Coste: el total invertido o, como lo dan las entidades, el coste (precio) medio por participación.
@@ -524,6 +526,8 @@ export function fusionarPosiciones(existentes, nuevas) {
       out[i] = { ...v, ...n, id: v.id, nombre: n.isin && n.isin === v.isin ? n.nombre : v.nombre, simbolo: n.simbolo || v.simbolo, revisado: n.simbolo ? n.revisado : v.revisado,
         coste: n.coste ?? v.coste, compra: n.compra || v.compra, alta: n.alta || v.alta, robo: n.robo ?? v.robo, pesoObjetivo: n.pesoObjetivo ?? v.pesoObjetivo };
       if (!out[i].compra) delete out[i].compra;
+      // Si llega el coste real, deja de ser uno de referencia.
+      if (n.coste != null && !n.costeDesde) delete out[i].costeDesde;
       // Si ahora se sabe el número de participaciones, el valor de alta ya no hace falta (y al revés).
       if (n.participaciones > 0 && !n.ops) delete out[i].valorAlta;
       else if (n.valorAlta > 0) delete out[i].participaciones;

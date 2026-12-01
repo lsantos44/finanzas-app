@@ -114,3 +114,26 @@ test("G/P: si un producto no tiene coste, se dice cuál y cuánto vale (por eso 
   await page.getByRole("button", { name: "Poner su coste" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
+
+test("Contar desde hoy: el producto sin coste toma su valor de hoy y el aviso se va", async ({ page }) => {
+  await preparar(page);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("inv-sembrado")) return;
+    sessionStorage.setItem("inv-sembrado", "1");
+    const c = JSON.parse(localStorage.getItem("finz:cfg:v1"));
+    c.inversiones = { posiciones: [
+      { id: "p1", nombre: "Fondo con coste", entidad: "Banco", tipo: "fondo", participaciones: 10, coste: 1000, valorAlta: 1200 },
+      { id: "p2", nombre: "Plan sin coste", entidad: "Banco", tipo: "fondo", valorAlta: 500 },
+    ], aportacion: null };
+    localStorage.setItem("finz:cfg:v1", JSON.stringify(c));
+  });
+  page.on("dialog", (d) => d.accept());
+  await page.goto("/");
+  await page.getByRole("button", { name: /Invers/ }).first().click();
+  await page.getByRole("button", { name: "Contar desde hoy" }).click();
+  await expect(page.getByText(/Un producto no tiene lo que te costó/)).toHaveCount(0);
+  const leer = () => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).inversiones.posiciones.find((p) => p.id === "p2"));
+  await expect.poll(async () => (await leer()).coste).toBe(500);
+  const p2 = await leer();
+  expect(p2.costeDesde).toBe(p2.compra);
+});
