@@ -26,7 +26,8 @@ const perezoso = (cargar, nombre) => (PRECARGA.add(cargar), lazy(() => cargar().
   return { default: m[nombre] };
 }, (e) => {
   try {
-    if (!sessionStorage.getItem("finz:recarga-trozos")) { sessionStorage.setItem("finz:recarga-trozos", "1"); window.location.reload(); return new Promise(() => {}); }
+    // Sin conexión, recargar no trae nada nuevo: solo dejaría la pantalla a medias.
+    if (navigator.onLine !== false && !sessionStorage.getItem("finz:recarga-trozos")) { sessionStorage.setItem("finz:recarga-trozos", "1"); window.location.reload(); return new Promise(() => {}); }
   } catch { /* sin almacenamiento: se muestra el error */ }
   throw e;
 })));
