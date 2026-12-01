@@ -40,7 +40,17 @@ sabes de memoria: lo que pediste, la cuota, cuántas cuotas son en total y cuán
 la app calcula el tipo de interés implícito, lo que te queda por pagar (avanza solo cada mes),
 cuándo terminas, cuánto de cada cuota son intereses, desde cuándo pagas más capital que
 intereses, cuánto de la casa es ya tuyo y qué ahorrarías amortizando (reduciendo plazo o cuota).
-Si tu hipoteca es variable y la cuota ya ha cambiado, pon el capital pendiente que diga tu banco.
+Si sabes el tipo fijo (TIN), ponlo: la deuda se calcula como el banco, con tu cuota y tu tipo, y la
+app avisa si capital, tipo, cuota y plazo no cuadran. Si tu hipoteca es variable y la cuota ya ha
+cambiado, pon el capital pendiente que diga tu banco.
+
+Con el precio y la fecha de compra y la última valoración, la ficha del activo (Activos) enseña la
+revalorización, lo que ya es tuyo, lo que has puesto de tu bolsillo (entrada y cuotas) y dos
+gráficas: lo que vale el inmueble repartido entre lo tuyo y lo que debes, de la compra al final de
+la hipoteca, y a dónde va tu cuota cada año (intereses o capital).
+
+Estos datos también se pueden traer con un enlace `#activo=` (valoración, compra e hipoteca): la
+app enseña qué va a cambiar y en qué activo, y no aplica nada hasta que lo confirmas.
 
 ## Inversiones
 

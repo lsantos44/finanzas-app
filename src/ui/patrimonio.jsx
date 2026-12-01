@@ -110,7 +110,7 @@ function Hipoteca({ asset, e, movs }) {
       <div className="mt-2 grid grid-cols-3 gap-2" style={tnum}>
         <div><div className="text-[11px] text-slate-500">Te queda</div><div className="text-sm font-semibold" style={{ color: C.expense }}>{fmtE0(e.deuda)}</div></div>
         <div><div className="text-[11px] text-slate-500">Terminas</div><div className="text-sm font-semibold">{e.fin.toLocaleDateString("es-ES", { month: "short", year: "numeric" }).replace(".", "")}</div></div>
-        <div><div className="text-[11px] text-slate-500">Tipo implícito</div><div className="text-sm font-semibold">{fmtPct(e.tin)} %</div></div>
+        <div><div className="text-[11px] text-slate-500">{e.tinDado ? "Tipo fijo" : "Tipo implícito"}</div><div className="text-sm font-semibold">{fmtPct(e.tin)} %</div></div>
       </div>
 
       <div className="mt-3">
@@ -126,6 +126,7 @@ function Hipoteca({ asset, e, movs }) {
 
       <p className="mt-2 text-xs text-slate-600" style={tnum}>En intereses llevas <strong>{fmtE0(e.interesesPagados)}</strong> y te quedan <strong>{fmtE0(e.interesesRestantes)}</strong>: en total, {fmtE0(e.interesesTotales)}, el {pct(e.interesesTotales / e.capital)} de lo que pediste.</p>
       {tuyo != null && <p className="mt-1 text-xs text-slate-600" style={tnum}>Lo que de verdad es tuyo de {asset.name}: <strong>{fmtE0(tuyo)}</strong> ({fmtE0(asset.value)} que vale − {fmtE0(e.deuda)} que debes){asset.value > 0 ? `, el ${pct(Math.max(0, tuyo) / asset.value)}` : ""}.</p>}
+      {e.aviso && <p className="mt-1 text-[11px]" style={{ ...tnum, color: C.warn }}>Tus datos no cuadran del todo (con ese capital, tipo y plazo la cuota sería {fmtE0(e.aviso.cuotaTeorica)}). Lo que te queda sale de tu cuota y tu tipo; para afinarlo, pon en la ficha el capital pendiente que diga tu banco.</p>}
       {ultimo && <p className="mt-1 text-[11px] text-slate-400" style={tnum}>Último cargo en tu banco: {ultimo.date.toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {fmtE0(-ultimo.amount)}</p>}
 
       <details className="mt-3 rounded-lg px-3 py-2" style={{ background: C.surfaceAlt }}>
