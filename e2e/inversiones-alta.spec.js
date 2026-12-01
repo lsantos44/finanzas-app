@@ -42,6 +42,8 @@ test("añadir un producto en dos pasos: buscarlo y decir cuántas tienes y a qu�
   await preparar(page);
   await page.goto("/");
   await page.getByRole("button", { name: /Invers/ }).first().click();
+  await page.getByRole("button", { name: "Añadir mis inversiones" }).click();
+  await page.getByRole("button", { name: /En mi banco o una gestora/ }).click();
   await page.getByRole("button", { name: /Añadir a mano/ }).click();
   await page.getByLabel("Buscar producto").fill("apple");
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
@@ -63,7 +65,8 @@ test("cargar posiciones desde capturas: la IA las lee y tú confirmas", async ({
   const pedidas = await preparar(page);
   await page.goto("/");
   await page.getByRole("button", { name: /Invers/ }).first().click();
-  await page.getByRole("button", { name: /Desde capturas/ }).click();
+  await page.getByRole("button", { name: "Añadir mis inversiones" }).click();
+  await page.getByRole("button", { name: "Capturas", exact: true }).click();
   await page.getByRole("dialog").locator('input[type="file"]').setInputFiles({ name: "cartera.png", mimeType: "image/png", buffer: PNG });
   await expect(page.getByText("1 captura · añadir más")).toBeVisible();
   await page.getByRole("button", { name: "Leer con IA" }).click();
@@ -77,4 +80,19 @@ test("cargar posiciones desde capturas: la IA las lee y tú confirmas", async ({
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).inversiones?.posiciones?.length || 0)).toBe(2);
   const inv = await page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).inversiones);
   expect(inv.posiciones[0]).toMatchObject({ nombre: "Empresa Uno", entidad: "Bróker de prueba", ticker: "UNO", bolsa: "Nasdaq", participaciones: 5, coste: 1000 });
+});
+
+test("una entidad de otro país se marca como extranjera para la Renta y el 720", async ({ page }) => {
+  await preparar(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Invers/ }).first().click();
+  await page.getByRole("button", { name: "Añadir mis inversiones" }).click();
+  await page.getByRole("button", { name: /En una entidad de otro país/ }).click();
+  await page.getByLabel(/Cómo se llama la entidad/).fill("Banco de Prueba Lisboa");
+  await page.getByRole("button", { name: /Marcar «Banco de Prueba Lisboa» como extranjera/ }).click();
+  await expect(page.getByText(/La tengo como extranjera/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1") || "{}").inversiones?.extranjeras || [])).toEqual(["Banco de Prueba Lisboa"]);
+  // Un bróker conocido ya lo está.
+  await page.getByLabel(/Cómo se llama la entidad/).fill("DEGIRO");
+  await expect(page.getByText(/La tengo como extranjera/)).toBeVisible();
 });

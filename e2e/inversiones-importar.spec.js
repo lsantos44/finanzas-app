@@ -22,7 +22,11 @@ test("importar el archivo del bróker: vista previa, cartera exacta y Renta", as
   await page.goto("/");
   await page.getByRole("button", { name: /Invers/ }).first().click();
   await expect(page.getByText("Todas tus inversiones, en un solo sitio")).toBeVisible();
-  await page.getByRole("button", { name: /Importar el archivo de tu bróker/ }).click();
+  await page.getByRole("button", { name: "Añadir mis inversiones" }).click();
+  await page.getByRole("button", { name: /En un bróker o app de inversión/ }).click();
+  await page.getByRole("button", { name: "DEGIRO", exact: true }).click();
+  await expect(page.getByText(/Actividad → Transacciones/)).toBeVisible();
+  await page.getByRole("button", { name: /Ya lo tengo: importar el archivo/ }).click();
   await expect(page.getByText("¿Dónde lo descargo?")).toBeVisible();
   await page.getByLabel("Archivo de operaciones").setInputFiles({ name: "Transactions.csv", mimeType: "text/csv", buffer: Buffer.from(CSV, "utf8") });
   await expect(page.getByText(/Archivo de DEGIRO/)).toBeVisible();

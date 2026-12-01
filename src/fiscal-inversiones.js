@@ -109,21 +109,23 @@ export function ventasFIFO(posiciones, datos) {
 // Brókers y bancos con sede fuera de España: sus ventas no salen en el borrador y lo que tienes
 // en ellos cuenta para el Modelo 720 (informativo, a partir de 50.000 € en valores).
 const EXTRANJEROS = /\b(degiro|revolut|interactive|ibkr|trade ?republic|etoro|scalable|lightyear|freedom ?24|saxo|trading ?212|flatex|n26|bux|traderepublic)\b/i;
-export const esExtranjera = (entidad) => EXTRANJEROS.test(String(entidad || ""));
+// `extra`: las que tú marcas como extranjeras (un banco de otro país que la app no conoce).
+const mismaEntidad = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+export const esExtranjera = (entidad, extra = []) => EXTRANJEROS.test(String(entidad || "")) || (extra || []).some((x) => mismaEntidad(x, entidad));
 
 /* Modelo 720: valores (acciones, ETF, fondos) en entidades extranjeras por encima de 50.000 € a
    31 de diciembre (o de media en el último trimestre). Solo informativo: no se paga nada. Si ya
    lo presentaste, solo hay que repetirlo si sube más de 20.000 €. */
-export function modelo720(filas) {
+export function modelo720(filas, extra = []) {
   const porEntidad = {};
-  for (const f of filas) if (esExtranjera(f.p.entidad)) porEntidad[f.p.entidad] = (porEntidad[f.p.entidad] || 0) + f.valor;
+  for (const f of filas) if (esExtranjera(f.p.entidad, extra)) porEntidad[f.p.entidad] = (porEntidad[f.p.entidad] || 0) + f.valor;
   const total = Object.values(porEntidad).reduce((t, v) => t + v, 0);
   return { porEntidad, total, supera: total > 50000 };
 }
 
 /* Resumen de un año: ganancias, pérdidas (sin las aplazadas por la regla de los dos meses),
    saldo, compensación con pérdidas de los 4 años anteriores y el impuesto estimado. */
-export function resumenAnual(ventas, anio) {
+export function resumenAnual(ventas, anio, extra = []) {
   const porAnio = {};
   for (const v of ventas) { const a = Number(v.fecha.slice(0, 4)); (porAnio[a] ||= []).push(v); }
   // Pérdidas netas de años anteriores que quedan por compensar (4 años).
@@ -149,7 +151,7 @@ export function resumenAnual(ventas, anio) {
         anio, ventas: vs, ganancias, perdidas, aplazadas, saldo: ganancias + perdidas, compensado,
         base: Math.max(0, saldo), impuesto: impuestoAhorro(Math.max(0, saldo)),
         retenciones: vs.reduce((t, v) => t + (v.retencion || 0), 0),
-        extranjeras: vs.filter((v) => esExtranjera(v.entidad)),
+        extranjeras: vs.filter((v) => esExtranjera(v.entidad, extra)),
         aCompensar: pendientes.filter((pd) => pd.queda < 0 && anio - pd.anio < 4).map((pd) => ({ anio: pd.anio, queda: -pd.queda })),
       };
     }
@@ -179,9 +181,9 @@ export function simularVentas(filas, baseAnio) {
 }
 
 // CSV de las ventas de un año, para tu gestor o para revisar el borrador.
-export function csvVentas(ventas) {
+export function csvVentas(ventas, extra = []) {
   const n = (x) => (Math.round(x * 100) / 100).toFixed(2).replace(".", ",");
   const filas = [["Fecha de venta", "Producto", "ISIN", "Plataforma", "Participaciones", "Valor de transmisión (€)", "Valor de adquisición (€)", "Ganancia o pérdida (€)", "Fechas de compra", "Retención aprox. (€)", "Dónde declararla", "Aviso"]];
-  for (const v of ventas) filas.push([v.fecha, v.nombre, v.isin, v.entidad, String(v.unidades).replace(".", ","), n(v.transmision), n(v.adquisicion), n(v.ganancia), [...new Set(v.compras)].join(" "), n(v.retencion || 0), v.tipo === "fondo" ? "Reembolso de fondos (suele venir en el borrador)" : esExtranjera(v.entidad) ? "Transmisión de acciones negociadas: AÑADIR (no sale en el borrador)" : "Transmisión de acciones negociadas", v.diferida ? `Regla de los ${v.diferida.meses === 2 ? "2 meses" : "12 meses"}: recompra el ${v.diferida.fecha}` : ""]);
+  for (const v of ventas) filas.push([v.fecha, v.nombre, v.isin, v.entidad, String(v.unidades).replace(".", ","), n(v.transmision), n(v.adquisicion), n(v.ganancia), [...new Set(v.compras)].join(" "), n(v.retencion || 0), v.tipo === "fondo" ? "Reembolso de fondos (suele venir en el borrador)" : esExtranjera(v.entidad, extra) ? "Transmisión de acciones negociadas: AÑADIR (no sale en el borrador)" : "Transmisión de acciones negociadas", v.diferida ? `Regla de los ${v.diferida.meses === 2 ? "2 meses" : "12 meses"}: recompra el ${v.diferida.fecha}` : ""]);
   return filas.map((r) => r.map((c) => (/[;"\n]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : c)).join(";")).join("\n");
 }

@@ -1,11 +1,12 @@
 import { C, aiLeerCapturas, fmtE, fmtE0, nfNum, tnum } from "../core.js";
 import { Btn, Card, Modal, Seg } from "../ui/comunes.jsx";
 import { Bienvenida, ImportarArchivo, ListaOperaciones, Renta } from "./inversiones-extra.jsx";
+import { AnadirInversiones } from "./inversiones-anadir.jsx";
 import { CierreDia } from "./inversiones-cierre.jsx";
 import { carteraEjemplo, conEjemplo, esEjemplo } from "../inversiones-ejemplo.js";
 import { Destacados, Panel, QueHaMovido, Reparto, SinHistoria, referenciaInicial } from "./inversiones-panel.jsx";
 import { REFERENCIAS, actualizarCampos, analizarInversiones, candidatosAportacion, fusionarPosiciones, normalizarPosiciones, posicionesDeCapturas, serieEUR, simbolosDe, dia, sumarDias, divisaDe } from "../inversiones.js";
-import { AlertTriangle, Camera, FileSpreadsheet, ChevronDown, ChevronRight, Pencil, Plus, RefreshCw, Repeat, Search, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Pencil, Plus, RefreshCw, Repeat, Search, Trash2, Upload } from "lucide-react";
 import { Area, CartesianGrid, Line, ComposedChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -516,6 +517,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
   const [referencia, setReferencia] = useState(referenciaInicial);
   const [desglose, setDesglose] = useState("entidad");
   const [subiendo, setSubiendo] = useState(false); // importar el archivo del bróker
+  const [asistente, setAsistente] = useState(false); // «Añadir inversiones»: ¿dónde las tienes?
   const [seccion, setSeccion] = useState("cartera"); // cartera | renta
 
   const traer = useCallback(async () => {
@@ -671,7 +673,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
       {nota && <div role="status" className="flex items-start justify-between gap-2 rounded-xl border p-3 text-sm" style={{ borderColor: C.line, background: C.surface }}><span>{nota}</span><button type="button" className="text-xs underline" onClick={() => setNota(null)}>Cerrar</button></div>}
 
       {!inv.posiciones.length ? (
-        <Bienvenida aiOn={aiOn} onImportar={() => setSubiendo(true)} onCapturas={() => setCapturas(true)} onAnadir={() => setEditando({})}
+        <Bienvenida onAsistente={() => setAsistente(true)}
           onEjemplo={() => setInversiones({ posiciones: carteraEjemplo(), aportacion: null })} onPegar={() => setImportando(true)} />
       ) : (
         <>
@@ -682,7 +684,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
             </div>
           )}
           <Seg ariaLabel="Sección" value={seccion} onChange={setSeccion} options={[{ v: "cartera", l: "Tu cartera" }, { v: "renta", l: "Impuestos (Renta)" }]} />
-          {seccion === "renta" ? <Renta inv={inv} filas={a.filas} datos={datosA} onImportar={() => setSubiendo(true)} /> : (<>
+          {seccion === "renta" ? <Renta inv={inv} filas={a.filas} datos={datosA} onImportar={() => setSubiendo(true)} onExtranjeras={(l) => setInversiones((x) => ({ ...x, extranjeras: l }))} /> : (<>
           <CierreDia a={a} datos={datosA} ai={ai} aiOn={aiOn} onAbrir={setAbierta} />
           {/* Filtro: plataforma y producto. Todo lo de debajo se refiere a lo elegido. */}
           <div className="grid grid-cols-2 gap-2">
@@ -713,9 +715,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Seg ariaLabel="Agrupar por" value={vista} onChange={setVista} options={[{ v: "entidad", l: "Por plataforma" }, { v: "tipo", l: "Por tipo" }]} />
             <div className="ml-auto flex gap-1.5">
-              <Btn size="sm" onClick={() => setSubiendo(true)} title="Importar el archivo de operaciones de tu bróker"><FileSpreadsheet size={14} /> Importar</Btn>
-              <Btn size="sm" onClick={() => setCapturas(true)} title="Cargar o actualizar desde capturas de tu banco"><Camera size={14} /></Btn>
-              <Btn size="sm" kind="primary" onClick={() => setEditando({})}><Plus size={14} /> Añadir</Btn>
+              <Btn size="sm" kind="primary" onClick={() => setAsistente(true)}><Plus size={14} /> Añadir</Btn>
             </div>
           </div>
           {(vista === "entidad" ? a.porEntidad : a.porTipo)
@@ -743,6 +743,9 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
         </>
       )}
 
+      {asistente && <AnadirInversiones aiOn={aiOn} extranjeras={inv.extranjeras || []}
+        onArchivo={() => { setAsistente(false); setSubiendo(true); }} onCapturas={() => { setAsistente(false); setCapturas(true); }} onMano={() => { setAsistente(false); setEditando({}); }}
+        onExtranjera={(n) => setInversiones((x) => ({ ...x, extranjeras: [...new Set([...(x.extranjeras || []), n])] }))} onClose={() => setAsistente(false)} />}
       {subiendo && <ImportarArchivo entidades={entidades} onImportar={importarArchivo} onClose={() => setSubiendo(false)} onCapturas={() => { setSubiendo(false); setCapturas(true); }} onPegar={() => { setSubiendo(false); setImportando(true); }} />}
       {filaAbierta && <Detalle f={filaAbierta} datos={datosA} onFecha={(id, fecha) => setInversiones((x) => ({ ...x, posiciones: x.posiciones.map((q) => (q.id === id ? (fecha ? { ...q, compra: fecha } : (({ compra, ...r }) => r)(q)) : q)) }))} onClose={() => setAbierta(null)} onEditar={() => { setEditando(filaAbierta.p); setAbierta(null); }} onBorrar={() => borrar(filaAbierta.p.id)} />}
       {editando && <Editor inicial={editando} entidades={entidades} servidor={servidor} onGuardar={guardarPos} onClose={() => setEditando(null)} />}

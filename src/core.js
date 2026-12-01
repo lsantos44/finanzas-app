@@ -825,7 +825,7 @@ const serializeCfg = ({ rules, assets, groups, budgets, reducible, aiOn, ai, aiP
     // equivocada no se lleva por delante el trabajo de asignar gastos a cada activo.
     assetMem: assetMem || {},
     // Qué acciones y fondos tienes (los precios no: llegan cada noche del servidor).
-    ...(inversiones && (inversiones.posiciones?.length || inversiones.aportacion) ? { inversiones } : {}),
+    ...(inversiones && (inversiones.posiciones?.length || inversiones.aportacion || inversiones.extranjeras?.length) ? { inversiones } : {}),
   });
 function applyCfg(raw, setters) {
   const c = JSON.parse(raw);
@@ -845,7 +845,7 @@ function applyCfg(raw, setters) {
   if (c.ruleStats && typeof c.ruleStats === "object") setters.setRuleStats?.(c.ruleStats);
   if (typeof c.materialidad === "number") setters.setMaterialidad?.(c.materialidad);
   if (c.assetMem && typeof c.assetMem === "object") setters.setAssetMem?.(c.assetMem);
-  if (c.inversiones && typeof c.inversiones === "object" && Array.isArray(c.inversiones.posiciones)) setters.setInversiones?.({ posiciones: c.inversiones.posiciones, aportacion: c.inversiones.aportacion || null });
+  if (c.inversiones && typeof c.inversiones === "object" && Array.isArray(c.inversiones.posiciones)) setters.setInversiones?.({ posiciones: c.inversiones.posiciones, aportacion: c.inversiones.aportacion || null, ...(Array.isArray(c.inversiones.extranjeras) && c.inversiones.extranjeras.length ? { extranjeras: c.inversiones.extranjeras.map(String) } : {}) });
 }
 
 // Config de la conexión bancaria (URL del Worker, banco, país, cuenta, sesión, token). Se

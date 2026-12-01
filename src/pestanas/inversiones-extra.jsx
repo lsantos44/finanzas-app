@@ -1,8 +1,8 @@
 import { C, decodeBuffer, detectDelimiter, fmtE0, isSpreadsheetFile, nfNum, spreadsheetToRows, tnum, tokenizeCSV } from "../core.js";
 import { Btn, Card, Modal } from "../ui/comunes.jsx";
 import { leerOperaciones, posicionesDeOperaciones } from "../inversiones-import.js";
-import { csvVentas, modelo720, resumenAnual, simularVentas, ventasFIFO } from "../fiscal-inversiones.js";
-import { AlertTriangle, Camera, Download, FileSpreadsheet, Lightbulb, Plus, Sparkles, Upload } from "lucide-react";
+import { csvVentas, esExtranjera, modelo720, resumenAnual, simularVentas, ventasFIFO } from "../fiscal-inversiones.js";
+import { AlertTriangle, Download, FileSpreadsheet, Lightbulb, Plus, Sparkles, Upload } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 /* ============================================================
@@ -123,18 +123,20 @@ export function ImportarArchivo({ entidades, onImportar, onClose, onCapturas, on
 }
 
 /* ---------- Renta: ganancias y pérdidas de tus ventas, y qué pasaría si vendes ---------- */
-export function Renta({ inv, filas, datos, onImportar }) {
+export function Renta({ inv, filas, datos, onImportar, onExtranjeras }) {
+  const extra = useMemo(() => inv.extranjeras || [], [inv.extranjeras]);
+  const entidades = [...new Set(inv.posiciones.map((p) => p.entidad).filter(Boolean))];
   const ventas = useMemo(() => ventasFIFO(inv.posiciones, datos), [inv.posiciones, datos]);
   const hoyA = new Date().getFullYear();
   const anios = [...new Set([hoyA, ...ventas.map((v) => Number(v.fecha.slice(0, 4)))])].sort((a, b) => b - a);
   const [anio, setAnio] = useState(hoyA);
-  const r = useMemo(() => resumenAnual(ventas, anio), [ventas, anio]);
+  const r = useMemo(() => resumenAnual(ventas, anio, extra), [ventas, anio, extra]);
   const baseHoy = useMemo(() => resumenAnual(ventas, hoyA)?.base || 0, [ventas, hoyA]);
   const sim = useMemo(() => simularVentas(filas, baseHoy), [filas, baseHoy]);
-  const m720 = useMemo(() => modelo720(filas), [filas]);
+  const m720 = useMemo(() => modelo720(filas, extra), [filas, extra]);
   const conOps = inv.posiciones.some((p) => p.ops?.length);
   const descargar = () => {
-    const blob = new Blob(["\ufeff" + csvVentas(r.ventas)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["\ufeff" + csvVentas(r.ventas, extra)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = `ventas-inversiones-${anio}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -150,6 +152,24 @@ export function Renta({ inv, filas, datos, onImportar }) {
           <li><strong>Lo que tienes, no. Lo que vendes, sí</strong>: cada venta o reembolso va en la Renta del año siguiente (la de {hoyA}, en abril–junio de {hoyA + 1}). Un traspaso entre fondos no es una venta.</li>
           <li><strong>Los 50.000 € son otra cosa: el Modelo 720</strong>, un aviso informativo (no se paga) si lo que tienes en entidades extranjeras, como DEGIRO, supera esa cifra a 31 de diciembre.
             {m720.total > 0 && <span className="mt-0.5 block text-xs" style={{ ...tnum, color: m720.supera ? C.warn : C.muted }}>Hoy: {fmtE0(m720.total)} en {Object.keys(m720.porEntidad).join(", ")}. {m720.supera ? "Por encima: si sigue así el 31 de diciembre, preséntalo antes del 31 de marzo." : "Por debajo: no te toca."}</span>}
+            {onExtranjeras && entidades.length > 0 && (
+              <details className="mt-1 text-xs text-slate-600">
+                <summary className="cursor-pointer font-medium text-slate-700">¿Cuáles de tus entidades están fuera de España?</summary>
+                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                  {entidades.map((e) => {
+                    const fija = esExtranjera(e);
+                    return (
+                      <label key={e} className="flex items-center gap-1.5">
+                        <input type="checkbox" className="accent-blue-600" checked={esExtranjera(e, extra)} disabled={fija}
+                          onChange={(ev) => onExtranjeras(ev.target.checked ? [...extra, e] : extra.filter((x) => x !== e))} />
+                        {e}{fija && <span className="text-slate-400">(reconocida)</span>}
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">Cuenta dónde está la entidad, no el producto: un fondo extranjero comprado en un banco español no entra.</p>
+              </details>
+            )}
           </li>
         </ul>
         <details className="mt-2 text-xs text-slate-600">
@@ -251,7 +271,7 @@ function Dato({ l, v, c, sub }) {
 }
 
 /* ---------- Primer uso: tres pasos y tres maneras de empezar ---------- */
-export function Bienvenida({ aiOn, onImportar, onCapturas, onAnadir, onEjemplo, onPegar }) {
+export function Bienvenida({ onAsistente, onEjemplo, onPegar }) {
   return (
     <Card className="p-5">
       <h2 className="text-lg font-semibold">Todas tus inversiones, en un solo sitio</h2>
@@ -264,22 +284,12 @@ export function Bienvenida({ aiOn, onImportar, onCapturas, onAnadir, onEjemplo, 
           </li>
         ))}
       </ol>
-      <div className="mt-4 space-y-2">
-        <button type="button" onClick={onImportar} className="flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.accent }}>
-          <FileSpreadsheet size={22} style={{ color: C.accent }} className="shrink-0" />
-          <span className="min-w-0"><span className="block font-medium">Importar el archivo de tu bróker <span className="ml-1 rounded px-1.5 py-0.5 text-[10px] font-semibold text-white" style={{ background: C.accent }}>RECOMENDADO</span></span>
-            <span className="block text-xs text-slate-500">DEGIRO, Revolut, Interactive Brokers, MyInvestor, Trade Republic, tu banco… Cada compra y venta exacta, sin teclear.</span></span>
+      <div className="mt-4">
+        <button type="button" onClick={onAsistente} className="flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.accent }}>
+          <Plus size={22} style={{ color: C.accent }} className="shrink-0" />
+          <span className="min-w-0"><span className="block font-medium">Añadir mis inversiones</span>
+            <span className="block text-xs text-slate-500">Dime dónde las tienes (un bróker, tu banco, una cartera automatizada, otro país) y te llevo por el camino más rápido.</span></span>
         </button>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <button type="button" onClick={onCapturas} className="flex items-center gap-3 rounded-xl border p-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }}>
-            <Camera size={20} className="shrink-0 text-slate-500" />
-            <span><span className="block text-sm font-medium">Desde capturas</span><span className="block text-xs text-slate-500">{aiOn ? "La IA lee tus pantallas del banco." : "Necesita la IA activada (Ajustes)."}</span></span>
-          </button>
-          <button type="button" onClick={onAnadir} className="flex items-center gap-3 rounded-xl border p-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }}>
-            <Plus size={20} className="shrink-0 text-slate-500" />
-            <span><span className="block text-sm font-medium">Añadir a mano</span><span className="block text-xs text-slate-500">Busca el producto y di cuántas tienes.</span></span>
-          </button>
-        </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3" style={{ borderColor: C.line }}>
         <button type="button" onClick={onEjemplo} className="inline-flex items-center gap-1.5 text-sm font-medium" style={{ color: C.accent }}><Sparkles size={14} /> Ver una cartera de ejemplo</button>

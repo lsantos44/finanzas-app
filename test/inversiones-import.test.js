@@ -172,6 +172,8 @@ describe("legislación española: FIFO por contribuyente, retención de fondos y
     const { modelo720, esExtranjera } = await import("../src/fiscal-inversiones.js");
     expect(esExtranjera("DEGIRO")).toBe(true);
     expect(esExtranjera("MyInvestor")).toBe(false);
+    expect(esExtranjera("Banco de Lisboa", ["banco de lisboa "])).toBe(true);
+    expect(modelo720([{ p: { entidad: "Banco de Lisboa" }, valor: 60000 }], ["Banco de Lisboa"]).supera).toBe(true);
     const m = modelo720([{ p: { entidad: "DEGIRO" }, valor: 30000 }, { p: { entidad: "Revolut" }, valor: 25000 }, { p: { entidad: "Banco español" }, valor: 90000 }]);
     expect(m.total).toBe(55000);
     expect(m.supera).toBe(true);
