@@ -60,7 +60,7 @@ function UltimoDia({ filas, onAbrir }) {
         <li key={f.p.id}>
           <button type="button" onClick={() => onAbrir?.(f.p.id)} className="w-full rounded-lg px-1 py-1 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={tnum}>
             <span className="flex items-baseline justify-between gap-2">
-              <span className="min-w-0 truncate">{f.p.nombre}</span>
+              <span className="min-w-0 truncate font-medium" style={{ color: C.accent }}>{f.p.nombre}</span>
               <span className="shrink-0 font-medium" style={{ color: colorDe(f.hoy) }}>{eur0(f.hoy)} · {pct(f.hoyPct, true, 1)}</span>
             </span>
             <span className="mt-0.5 flex items-center gap-2">
