@@ -7,9 +7,11 @@
    cosa (una hipoteca variable que ya ha cambiado de cuota), se puede poner el capital pendiente
    que dice el banco y se recalcula desde ahí.
 
-   Préstamo: { capital, cuota, plazo, pagadas, ref: "AAAA-MM-DD", pendiente? }
+   Préstamo: { capital, cuota, plazo, pagadas, ref: "AAAA-MM-DD", tin?, pendiente? }
    - pagadas: cuotas pagadas a fecha `ref`; desde ahí suma una por mes.
-   - pendiente: capital pendiente a fecha `ref` según el banco (opcional). */
+   - tin: tipo de interés nominal anual en % (opcional). Si se sabe, la deuda es el valor de las
+     cuotas que quedan a ese tipo, que es exactamente lo que el banco calcula en un préstamo fijo.
+   - pendiente: capital pendiente a fecha `ref` según el banco (opcional; manda sobre todo). */
 
 const n = (v) => (typeof v === "number" ? v : parseFloat(String(v ?? "").replace(",", ".")));
 
@@ -58,9 +60,13 @@ export function estadoPrestamo(p, hoy = new Date()) {
   const pagadas = Math.min(plazo, Math.max(0, pagadasRef + (p.ref ? mesesEntre(p.ref, hoy) : 0)));
   const quedan = plazo - pagadas;
   // Con el capital pendiente del banco, el tipo sale de lo que queda (sirve para variables).
-  const pendRef = n(p.pendiente);
+  const pendRef = n(p.pendiente), tinDado = n(p.tin) > 0 ? n(p.tin) / 100 : null;
   let r, deuda;
-  if (pendRef > 0 && pagadasRef < plazo) {
+  if (tinDado) {
+    r = tinDado / 12;
+    deuda = pendRef > 0 ? Math.max(0, saldoTras(pendRef, r, cuota, pagadas - pagadasRef))
+      : r === 0 ? cuota * quedan : (cuota * (1 - (1 + r) ** -quedan)) / r;
+  } else if (pendRef > 0 && pagadasRef < plazo) {
     r = tipoMensual(pendRef, cuota, plazo - pagadasRef);
     deuda = Math.max(0, saldoTras(pendRef, r, cuota, pagadas - pagadasRef));
   } else {
@@ -79,8 +85,15 @@ export function estadoPrestamo(p, hoy = new Date()) {
     const k = Math.floor(Math.log(cuota / 2 / (cuota - deuda * r)) / Math.log(1 + r)) + 1;
     if (isFinite(k) && pagadas + k + 1 <= plazo) cruce = { cuota: pagadas + k + 1, fecha: sumarMeses(hoy, k + 1) };
   }
+  // ¿Cuadran capital, tipo, cuota y plazo? Si no (bonificaciones que cambiaron, una amortización
+  // parcial, un plazo que no es el que se recuerda), se avisa con la cuota que saldría.
+  let aviso = null;
+  if (tinDado && r > 0) {
+    const teorica = (capital * r) / (1 - (1 + r) ** -plazo);
+    if (Math.abs(teorica - cuota) / cuota > 0.01) aviso = { cuotaTeorica: teorica };
+  }
   return {
-    capital, cuota, plazo, pagadas, quedan, r, tin: r * 12, deuda, amortizado,
+    capital, cuota, plazo, pagadas, quedan, r, tin: r * 12, tinDado: !!tinDado, aviso, deuda, amortizado,
     pctAmortizado: amortizado / capital, interesesPagados, interesesRestantes,
     interesesTotales: interesesPagados + interesesRestantes,
     proxima: quedan ? { interes: interesProxima, capital: Math.min(deuda, cuota - interesProxima) } : null,
@@ -100,6 +113,28 @@ export function simularAmortizacion(e, extra, comision = 0) {
   const cuotaMenor = { cuota: cuotaNueva, menos: e.cuota - cuotaNueva, ahorro: e.interesesRestantes - Math.max(0, cuotaNueva * e.quedan - nueva) - coste };
   return { extra: x, coste, plazo, cuotaMenor };
 }
+
+/* Calendario por años: intereses y capital pagados cada año y la deuda al acabar el año. Parte
+   de la deuda de hoy (hacia atrás y hacia delante), así que cuadra con el resto de cifras. */
+export function calendarioAnual(p, hoy = new Date()) {
+  const e = estadoPrestamo(p, hoy);
+  if (!e || e.cuota <= 0) return [];
+  const { r, cuota, pagadas, plazo, deuda } = e;
+  const saldo = (k) => Math.max(0, saldoTras(deuda, r, cuota, k - pagadas));
+  const anios = new Map();
+  for (let k = 1; k <= plazo; k++) {
+    const antes = saldo(k - 1);
+    const interes = antes * r, cap = Math.min(antes, cuota - interes);
+    const anio = sumarMeses(hoy, k - pagadas).getFullYear();
+    const a = anios.get(anio) || { anio, intereses: 0, capital: 0, deuda: 0, pasado: true };
+    a.intereses += interes; a.capital += cap; a.deuda = saldo(k);
+    if (k > pagadas) a.pasado = false;
+    anios.set(anio, a);
+  }
+  return [...anios.values()];
+}
+// Fecha (aproximada) de la primera cuota: la de hoy menos las pagadas.
+export const primeraCuota = (p, hoy = new Date()) => { const e = estadoPrestamo(p, hoy); return e ? sumarMeses(hoy, 1 - e.pagadas) : null; };
 
 /* Deuda pendiente al final de cada mes, para la evolución del patrimonio. */
 export function deudaEn(p, fecha) {

@@ -55,3 +55,20 @@ test("Activos: añadir la hipoteca en la ficha con vista previa del tipo", async
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).assets[0].prestamo || null)).toMatchObject({ capital: 180000, cuota: 800, plazo: 300, pagadas: 36 });
 });
+
+test("un enlace con datos de un activo: se revisa, se aplica y la ficha enseña sus gráficas", async ({ page }) => {
+  await preparar(page, { conPrestamo: false });
+  const datos = { nombre: "piso de prueba", valor: 260000, compra: { precio: 200000 }, prestamo: { capital: 180000, cuota: 800, plazo: 300, pagadas: 36, tin: 2.6, ref: HOY } };
+  await page.goto("/#activo=" + Buffer.from(JSON.stringify(datos)).toString("base64url"));
+  await expect(page.getByRole("heading", { name: "Datos para un activo" })).toBeVisible();
+  await expect(page.getByLabel("¿En qué activo?")).toHaveValue("a1");
+  await expect(page.getByText(/2,6 % fijo/)).toBeVisible();
+  await page.getByRole("button", { name: "Aplicar" }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).assets[0])).toMatchObject({ name: "Piso de prueba", value: 260000, compra: { precio: 200000 }, prestamo: { tin: 2.6, pagadas: 36 } });
+  await expect(page.getByText("Revalorización")).toBeVisible();
+  await expect(page.getByText("De tu bolsillo")).toBeVisible();
+  await expect(page.getByRole("img", { name: /Valor del inmueble, deuda/ })).toBeVisible();
+  await page.getByRole("tab", { name: "Tu cuota, año a año" }).click();
+  await expect(page.getByRole("img", { name: /Intereses y capital pagados/ })).toBeVisible();
+  if (process.env.CAPTURAS) await page.getByText("Revalorización").scrollIntoViewIfNeeded().then(() => page.screenshot({ path: `${process.env.CAPTURAS}/inmueble-${test.info().project.name}.png` }));
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estadoPrestamo, mesesEntre, saldoTras, simularAmortizacion, tipoMensual } from "../src/prestamo.js";
+import { calendarioAnual, estadoPrestamo, mesesEntre, saldoTras, simularAmortizacion, tipoMensual } from "../src/prestamo.js";
 
 // Datos inventados: 200.000 € a 30 años (360 cuotas) al 3 % → cuota 843,21 €.
 const P = { capital: 200000, cuota: 843.21, plazo: 360, pagadas: 60, ref: "2026-06-01" };
@@ -44,6 +44,22 @@ describe("préstamo francés", () => {
     const e = estadoPrestamo({ ...P, cuota: 950, pendiente: 180000 }, new Date("2026-06-01T12:00:00"));
     expect(e.deuda).toBeCloseTo(180000, 0);
     expect(e.tin).toBeGreaterThan(0.03);
+  });
+  it("con el tipo fijo conocido, la deuda es el valor de las cuotas que quedan", () => {
+    const e = estadoPrestamo({ ...P, tin: 3 }, new Date("2026-06-01T12:00:00"));
+    expect(e.tinDado).toBe(true);
+    expect(e.deuda).toBeCloseTo(saldoTras(200000, 0.0025, 843.21, 60), -1);
+    expect(e.aviso).toBeNull();
+    const raro = estadoPrestamo({ ...P, tin: 3.5 }, new Date("2026-06-01T12:00:00"));
+    expect(raro.aviso.cuotaTeorica).toBeGreaterThan(843.21 * 1.01);
+  });
+  it("calendario anual: suma las cuotas y acaba en cero", () => {
+    const cal = calendarioAnual({ ...P, tin: 3 }, new Date("2026-06-01T12:00:00"));
+    const total = cal.reduce((t, a) => t + a.intereses + a.capital, 0);
+    expect(total).toBeCloseTo(843.21 * 360, -2);
+    expect(cal.at(-1).deuda).toBeLessThan(1);
+    expect(cal.find((a) => a.anio === 2025).pasado).toBe(true);
+    expect(cal.find((a) => a.anio === 2027).pasado).toBe(false);
   });
   it("sin datos suficientes no inventa", () => {
     expect(estadoPrestamo({ capital: 1000 })).toBeNull();

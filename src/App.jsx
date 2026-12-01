@@ -4,6 +4,7 @@ import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, M
 import { carteraEjemplo } from "./inversiones-ejemplo.js";
 import { LineaCierre } from "./ui/cierre-resumen.jsx";
 import { PatrimonioCard } from "./ui/patrimonio.jsx";
+import { ConfirmarDatosActivo, LLEGA_CON_ACTIVO, parseEnlaceActivo } from "./ui/enlace-activo.jsx";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
 import { aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, recoverBackupFromStore, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
@@ -867,6 +868,22 @@ function AppMain() {
     if (!p.cif && b.workerUrl === p.u && b.token === p.t && loadSync().version) return;
     setEntrarOpen({ inicial: p });
   }, [booted]);
+  // Datos de un activo en un enlace (#activo=…): se enseñan y decides tú.
+  const [datosActivo, setDatosActivo] = useState(null);
+  useEffect(() => {
+    if (!booted) return;
+    const d = parseEnlaceActivo(window.location.hash);
+    if (!d) return;
+    try { window.history.replaceState({}, "", window.location.pathname + window.location.search); } catch { /* noop */ }
+    setDatosActivo(d);
+  }, [booted]);
+  const aplicarDatosActivo = useCallback((id, d) => {
+    const { nombre, ...campos } = d;
+    if (id) setAssets((as) => as.map((a) => (a.id === id ? { ...a, ...campos } : a)));
+    else setAssets((as) => [...as, { id: "a" + Date.now(), name: nombre || "Nuevo activo", emoji: "🏠", categories: [], uso: "otro", tipo: "inmueble", ...campos }]);
+    setDatosActivo(null);
+    setTab("activos");
+  }, []);
   // Invitación de otra persona de casa: espacio propio en su servidor, con la copia cifrada.
   const [invitacion, setInvitacion] = useState(null);
   useEffect(() => {
@@ -902,7 +919,7 @@ function AppMain() {
   // un toque, como el «Continuar como…» de otras webs. Solo donde no hay nada que perder (sin
   // datos ni backend) y una vez por sesión, para no insistir a quien lo descarta.
   useEffect(() => {
-    if (!booted || movs.length || loadBank().workerUrl || LLEGA_CON_ENLACE || LLEGA_CON_INVITACION) return;
+    if (!booted || movs.length || loadBank().workerUrl || LLEGA_CON_ENLACE || LLEGA_CON_INVITACION || LLEGA_CON_ACTIVO) return;
     try { if (sessionStorage.getItem("finz:onetap")) return; sessionStorage.setItem("finz:onetap", "1"); } catch { /* noop */ }
     leerAccesoGuardado().then((c) => { if (c) setEntrarOpen({ inicial: c, auto: true }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2646,6 +2663,7 @@ function AppMain() {
         setVueltaAjena(null);
         try { window.history.replaceState({}, "", window.location.pathname); } catch { /* noop */ }
       }} />}
+      {datosActivo && <ConfirmarDatosActivo datos={datosActivo} assets={assets} onAplicar={aplicarDatosActivo} onClose={() => setDatosActivo(null)} />}
       {invitacion && <AceptarInvitacion inv={invitacion} ocupado={bankCfg.workerUrl && bankCfg.token && !leerLlave() ? bankCfg.workerUrl : null} onAceptar={aceptarInvitacion} onClose={() => setInvitacion(null)} />}
       {entrarOpen && <EntrarModal inicial={entrarOpen.inicial} auto={entrarOpen.auto} onEntrar={entrar} onClose={() => setEntrarOpen(null)} />}
       {asistenteOpen && (
