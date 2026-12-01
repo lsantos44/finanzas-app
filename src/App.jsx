@@ -9,6 +9,8 @@ import { aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C,
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { INV_VACIO } from "./inversiones.js";
 import { DrillPanel, FiltersBar, MovEditModal, PendientesPanel } from "./ui/movimientos.jsx";
+import { desenvolver, envolver, guardarLlave, juntarCredencial, leerLlave, nuevaLlave, separarCredencial } from "./cifrado.js";
+import { AceptarInvitacion, LLEGA_CON_INVITACION, parseInvitacion } from "./ui/casa.jsx";
 import { AsistenteConexion, EmptyState, EntrarModal, MappingModal, ValidationModal, VueltaOtroNavegador } from "./ui/portada.jsx";
 
 /* Exportaciones con nombre: no las usa la app, existen para que el banco de pruebas
@@ -402,6 +404,7 @@ function AppMain() {
         if (!r.ok) throw new Error("el servidor devolvió " + r.status);
       } catch (e) { setError("No se ha podido borrar tu copia del servidor (" + e.message + "). Lo de este dispositivo sí se ha borrado; vuelve a intentarlo desde Ajustes."); }
       try { window.localStorage.removeItem(BANK_KEY); window.localStorage.removeItem(SYNC_KEY); } catch { /* sin acceso */ }
+      guardarLlave(null);
       setBankCfg(loadBank()); setSyncCfg(loadSync());
     }
     try { window.localStorage.removeItem(CHATS_KEY); window.localStorage.removeItem("finz:demo"); } catch { /* sin acceso */ }
@@ -531,6 +534,7 @@ function AppMain() {
         const cur = await bankFetch("/store", 25000);
         const curData = cur.ok ? await cur.json() : null;
         baseVersion = curData ? (Number(curData.version) || 0) : 0;
+        if (curData?.payload?.cifrado) curData.payload = await desenvolver(curData.payload, leerLlave()).catch(() => null);
         // Red de seguridad contra el accidente más caro: subir a la fuerza desde un dispositivo
         // casi vacío (una ventana de incógnito, un móvil recién configurado) y arrasar la copia
         // buena. El rechazo por versión no cubre este caso, porque forzar lo salta a propósito.
@@ -549,10 +553,13 @@ function AppMain() {
       }
       const envio = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
       const cuerpo = { ...(payload || syncPayload()), envio, dispositivo: DISPOSITIVO };
+      // Persona invitada: su copia sale de aquí cifrada con su llave (ver cifrado.js).
+      const llave = leerLlave();
+      const alServidor = llave ? await envolver(cuerpo, llave) : cuerpo;
       anotarEnvio(envio);
       const subir = (v) => fetch(url + "/store", {
         method: "PUT", headers: { ...bankHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ baseVersion: v, payload: cuerpo }),
+        body: JSON.stringify({ baseVersion: v, payload: alServidor }),
       });
       let quien = null;
       let res = await subir(baseVersion);
@@ -602,6 +609,7 @@ function AppMain() {
       const res = await bankFetch("/store", 30000);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "el servidor devolvió " + res.status);
+      if (!data.empty) data.payload = await desenvolver(data.payload, leerLlave());
       if (data.empty) { if (!silent) setSyncMsg({ kind: "info", text: "Tu Worker aún no tiene copia. Pulsa «Guardar» para crear la primera." }); return { ok: false, empty: true, text: "Tu servidor responde, pero aún no tiene ninguna copia. Guárdala primero desde el dispositivo donde tienes tus datos." }; }
       // Traer REEMPLAZA lo local: se confirma siempre que haya algo que perder.
       const locales = stateRef.current?.movs?.length || 0;
@@ -650,6 +658,7 @@ function AppMain() {
       const r = await bankFetch("/store/history?version=" + encodeURIComponent(v.version), 30000);
       const data = await r.json().catch(() => ({}));
       if (!r.ok || !data.payload) throw new Error(data.error || "el servidor devolvió " + r.status);
+      data.payload = await desenvolver(data.payload, leerLlave());
       const n = applyBackupPayload(data.payload);
       setSyncBusy(false);
       // Se sube la versión recuperada tal cual (con la conexión bancaria de ahora, sin token):
@@ -808,8 +817,10 @@ function AppMain() {
      
   }, [syncPull, syncPush, persistSync]);
   const [entrarOpen, setEntrarOpen] = useState(null); // null | { inicial?: {u,t}, auto?: bool }
-  const entrar = useCallback(async (u, t) => {
-    const prev = loadBank(), prevSync = loadSync();
+  const entrar = useCallback(async (u, cred) => {
+    // Una persona invitada entra con su contraseña y su llave juntas (enlace o gestor).
+    const { token: t, llave: llaveCred } = separarCredencial(cred);
+    const prev = loadBank(), prevSync = loadSync(), prevLlave = leerLlave();
     if (!/^https:\/\//.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) return { ok: false, text: "La dirección del servidor debe empezar por https://." };
     // Cambiar de servidor manda tus datos a otro sitio: un enlace ajeno no debe poder hacerlo
     // sin que lo veas. Se enseña el servidor de antes y el nuevo.
@@ -820,7 +831,7 @@ function AppMain() {
     // Mientras se comprueba, nada se sube solo; si algo falla, se deja todo como estaba.
     // saveBank no deja sustituir una config con datos por una vacía (su red de seguridad); aquí sí
     // hay que volver a la vacía de un dispositivo nuevo, así que se escribe directamente.
-    const deshacer = (res) => { if (bankIsEmpty(prev)) setItemSeguro(BANK_KEY, JSON.stringify(prev)); else saveBank(prev); setBankCfg(loadBank()); persistSync(prevSync); return res; };
+    const deshacer = (res) => { guardarLlave(prevLlave); if (bankIsEmpty(prev)) setItemSeguro(BANK_KEY, JSON.stringify(prev)); else saveBank(prev); setBankCfg(loadBank()); persistSync(prevSync); return res; };
     syncBootRef.current = true;
     clearTimeout(syncTimer.current);
     persistSync({ auto: false });
@@ -831,11 +842,15 @@ function AppMain() {
       const st = await bankFetch("/store/status", 20000);
       if (st.status === 401) return deshacer({ ok: false, text: "El servidor responde, pero el token no es correcto." });
       if (!st.ok) return deshacer({ ok: false, text: `El servidor devolvió ${st.status}. Revisa la dirección.` });
+      // Quien instaló el servidor no cifra; una invitada usa la llave del enlace (o la que ya
+      // tuviera este dispositivo). Así nunca se cifra por error la copia de otra persona.
+      const { rol } = await st.json().catch(() => ({}));
+      guardarLlave(rol === "miembro" ? (llaveCred || prevLlave) : null);
     } catch (e) { return deshacer({ ok: false, text: "No se pudo contactar con el backend: " + e.message }); }
     const r = await syncPull({ confirmReplace: true });
     if (!r?.ok) return deshacer(r || { ok: false, text: "No se pudo traer la copia." });
     persistSync({ auto: true });
-    recordarAcceso(u, t);
+    recordarAcceso(u, juntarCredencial(t, leerLlave()));
     const nb = (loadBank().connections || []).length;
     return { ok: true, text: `Listo: ${nfNum.format(r.n)} ${r.n === 1 ? "movimiento traído" : "movimientos traídos"}${nb ? ` y ${nb} ${nb === 1 ? "banco heredado" : "bancos heredados"}` : ""}. La sincronización automática queda activada en este navegador.` };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -851,11 +866,42 @@ function AppMain() {
     if (!p.cif && b.workerUrl === p.u && b.token === p.t && loadSync().version) return;
     setEntrarOpen({ inicial: p });
   }, [booted]);
+  // Invitación de otra persona de casa: espacio propio en su servidor, con la copia cifrada.
+  const [invitacion, setInvitacion] = useState(null);
+  useEffect(() => {
+    if (!booted) return;
+    const inv = parseInvitacion(window.location.hash);
+    if (!inv) return;
+    try { window.history.replaceState({}, "", window.location.pathname + window.location.search); } catch { /* noop */ }
+    setInvitacion(inv);
+  }, [booted]);
+  const aceptarInvitacion = useCallback(async (inv) => {
+    const prev = loadBank();
+    if (prev.workerUrl && prev.token) return { ok: false, text: "Este navegador ya usa Mis Finanzas con otra cuenta." };
+    let token;
+    try {
+      // Lo primero, cambiar la contraseña de la invitación por una que solo conoce este móvil.
+      const r = await fetch(inv.u + "/miembros/renovar", { method: "POST", headers: { Authorization: "Bearer " + inv.t } });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401) return { ok: false, text: "Esta invitación ya se usó o la han retirado. Pide una nueva a quien te invitó." };
+      if (!r.ok || !d.token) return { ok: false, text: "No se pudo empezar: " + (d.error || "el servidor devolvió " + r.status) + "." };
+      token = d.token;
+    } catch (e) { return { ok: false, text: "No se pudo contactar con el servidor: " + e.message }; }
+    saveBank({ ...prev, workerUrl: inv.u, token });
+    setBankCfg(loadBank());
+    if (!leerLlave()) guardarLlave(nuevaLlave());
+    syncBootRef.current = true;
+    persistSync({ auto: true });
+    const p = await syncPush({ silent: true });
+    const credencial = juntarCredencial(token, leerLlave());
+    recordarAcceso(inv.u, credencial);
+    return { ok: true, workerUrl: inv.u, credencial, aviso: p?.ok ? null : "La primera copia no se ha podido guardar aún en el servidor; se reintentará sola." };
+  }, [persistSync, syncPush]);
   // En un navegador vacío, si el gestor de contraseñas ya guarda tu acceso, se ofrece entrar con
   // un toque, como el «Continuar como…» de otras webs. Solo donde no hay nada que perder (sin
   // datos ni backend) y una vez por sesión, para no insistir a quien lo descarta.
   useEffect(() => {
-    if (!booted || movs.length || loadBank().workerUrl || LLEGA_CON_ENLACE) return;
+    if (!booted || movs.length || loadBank().workerUrl || LLEGA_CON_ENLACE || LLEGA_CON_INVITACION) return;
     try { if (sessionStorage.getItem("finz:onetap")) return; sessionStorage.setItem("finz:onetap", "1"); } catch { /* noop */ }
     leerAccesoGuardado().then((c) => { if (c) setEntrarOpen({ inicial: c, auto: true }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2598,6 +2644,7 @@ function AppMain() {
         setVueltaAjena(null);
         try { window.history.replaceState({}, "", window.location.pathname); } catch { /* noop */ }
       }} />}
+      {invitacion && <AceptarInvitacion inv={invitacion} ocupado={bankCfg.workerUrl && bankCfg.token && !leerLlave() ? bankCfg.workerUrl : null} onAceptar={aceptarInvitacion} onClose={() => setInvitacion(null)} />}
       {entrarOpen && <EntrarModal inicial={entrarOpen.inicial} auto={entrarOpen.auto} onEntrar={entrar} onClose={() => setEntrarOpen(null)} />}
       {asistenteOpen && (
         <AsistenteConexion

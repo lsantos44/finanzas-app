@@ -1,6 +1,8 @@
 import { AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, esOpenRouter, fmtCuando, fmtDate, fmtE, fmtE0, nfEUR, nfNum, openRouterSaldo, tnum } from "../core.js";
 import { Btn, Grupo, Modal, Seg } from "./comunes.jsx";
 import { AccesoOtroNavegador, PrimerosPasos } from "./portada.jsx";
+import { PersonasDeCasa } from "./casa.jsx";
+import { juntarCredencial, leerLlave } from "../cifrado.js";
 import { AlertTriangle, CalendarDays, Check, Download, FileText, GitBranch, History, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -199,7 +201,8 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
           </div>
         </section>
         )}
-        {bank && <AccesoOtroNavegador workerUrl={bank.workerUrl} token={bank.token} />}
+        {bank && <AccesoOtroNavegador workerUrl={bank.workerUrl} token={juntarCredencial(bank.token, leerLlave())} conLlave={!!leerLlave()} />}
+        {bank && bank.workerUrl && bank.token && !leerLlave() && <PersonasDeCasa workerUrl={bank.workerUrl} token={bank.token} />}
         </Grupo>
 
         <Grupo titulo="Banco" abierto={abrir === "banco"} forzar={abrir === "banco"}
