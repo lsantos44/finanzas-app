@@ -119,7 +119,7 @@ export function InmuebleGraficas({ a }) {
                 <CartesianGrid strokeDasharray="3 3" stroke={C.line} vertical={false} />
                 <XAxis dataKey="x" tick={{ fontSize: 10, fill: C.muted }} interval="preserveStartEnd" minTickGap={18} />
                 <YAxis tickFormatter={miles} tick={{ fontSize: 10, fill: C.muted }} width={44} />
-                <Tooltip content={<Pista filas={(p) => [["Intereses", p.intereses, C.expense], ["A tu casa", p.capital, C.income]]} />} />
+                <Tooltip content={<Pista filas={(p) => [["Intereses", p.intereses, C.expense], ["Capital (baja la deuda)", p.capital, C.income]]} />} />
                 <Bar dataKey="capital" stackId="c" fill={C.income} isAnimationActive={false} />
                 <Bar dataKey="intereses" stackId="c" fill={C.expense} fillOpacity={0.7} isAnimationActive={false} />
                 <ReferenceLine x={hoyX} stroke={C.accent} strokeDasharray="4 3" label={{ value: "hoy", position: "insideTopRight", fontSize: 10, fill: C.accent }} />
@@ -127,7 +127,7 @@ export function InmuebleGraficas({ a }) {
             </ResponsiveContainer>
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-500" style={tnum}>
-            <span style={{ color: C.income }}>■</span> a tu casa · <span style={{ color: C.expense }}>■</span> intereses. En {anioHoy}: {fmtE0(barras.find((x) => x.anio === anioHoy)?.intereses || 0)} de intereses{barras.length > 2 ? <>; en {barras.at(-2).anio}, {fmtE0(barras.at(-2).intereses)}</> : null}.
+            <span style={{ color: C.income }}>■</span> capital (baja tu deuda) · <span style={{ color: C.expense }}>■</span> intereses. En {anioHoy}: {fmtE0(barras.find((x) => x.anio === anioHoy)?.intereses || 0)} de intereses{barras.length > 2 ? <>; en {barras.at(-2).anio}, {fmtE0(barras.at(-2).intereses)}</> : null}.
           </p>
         </>
       )}

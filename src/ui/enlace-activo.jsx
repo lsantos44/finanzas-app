@@ -19,6 +19,7 @@ export function parseEnlaceActivo(texto) {
     const t = m[1];
     const j = JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4)))));
     const out = { nombre: String(j.nombre || "").slice(0, 60) };
+    if (j.apodo) out.detalle = String(j.apodo).slice(0, 60);
     if (num(j.valor)) { out.value = num(j.valor); out.valorFecha = dia(j.valorFecha) || new Date().toISOString().slice(0, 10); }
     if (j.compra && num(j.compra.precio)) out.compra = { precio: num(j.compra.precio), ...(num(j.compra.gastos) ? { gastos: num(j.compra.gastos) } : {}), ...(mes(j.compra.fecha) ? { fecha: mes(j.compra.fecha) } : {}) };
     const p = j.prestamo;
@@ -42,6 +43,7 @@ export function ConfirmarDatosActivo({ datos, assets, onAplicar, onClose }) {
   const [destino, setDestino] = useState(() => elegirDestino(assets, datos.nombre)?.id || "nuevo");
   const actual = assets.find((a) => a.id === destino);
   const filas = [];
+  if (datos.detalle) filas.push(["Apodo o dirección", datos.detalle, actual ? `se verá como «${actual.name} (${datos.detalle})»` : null]);
   if (datos.value) filas.push(["Valoración", fmtE0(datos.value), actual?.value ? `ahora ${fmtE0(actual.value)}` : null]);
   if (datos.compra) filas.push(["Compra", `${fmtE0(datos.compra.precio)}${datos.compra.gastos ? ` + ${fmtE0(datos.compra.gastos)} de impuestos y gastos` : ""}`, null]);
   if (datos.prestamo) {

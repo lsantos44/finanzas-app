@@ -28,16 +28,19 @@ test("Resumen: patrimonio con hipoteca, entre la evolución del gasto y el gasto
   const ys = await Promise.all(["Evolución del gasto", "Tu patrimonio", "Gasto por activo"].map(async (t) => (await page.getByRole("heading", { name: t }).boundingBox()).y));
   expect(ys[0]).toBeLessThan(ys[1]);
   expect(ys[1]).toBeLessThan(ys[2]);
-  await expect(page.getByRole("heading", { name: /Hipoteca · Piso de prueba/ })).toBeVisible();
-  await expect(page.getByText("cuota 36 de 300")).toBeVisible();
+  // En Resumen, una línea por hipoteca que lleva a su ficha.
+  await expect(page.getByText(/Hipoteca · Piso de prueba/)).toBeVisible();
+  await expect(page.getByText(/cuota 36 de 300/)).toBeVisible();
+  await expect(page.getByText("Deudas", { exact: true })).toBeVisible();
+  await page.getByText(/Hipoteca · Piso de prueba/).click();
+  // En Activos, el detalle dentro de la ficha del piso.
+  await expect(page.getByRole("heading", { name: "Hipoteca", exact: true })).toBeVisible();
   await expect(page.getByText(/Tipo implícito/)).toBeVisible();
   await expect(page.getByText(/son intereses/)).toBeVisible();
-  await expect(page.getByText(/Último cargo en tu banco/)).toBeVisible();
+  await expect(page.getByText(/Último cargo en tu banco/)).toHaveCount(0); // en Activos no se cruzan movimientos
   await page.getByText("¿Y si amortizas?").click();
   await expect(page.getByText("Reduciendo plazo")).toBeVisible();
   await expect(page.getByText(/terminas .* antes/)).toBeVisible();
-  await expect(page.getByText("Deudas", { exact: true })).toBeVisible();
-  if (process.env.CAPTURAS) await page.getByRole("heading", { name: "Tu patrimonio" }).scrollIntoViewIfNeeded().then(() => page.screenshot({ path: `${process.env.CAPTURAS}/patrimonio-${test.info().project.name}.png`, fullPage: false }));
 });
 
 test("Activos: añadir la hipoteca en la ficha con vista previa del tipo", async ({ page }) => {
@@ -45,8 +48,8 @@ test("Activos: añadir la hipoteca en la ficha con vista previa del tipo", async
   await page.goto("/");
   await expect(page.getByText(/¿Tienes hipoteca o un préstamo\?/)).toBeVisible();
   await page.locator('nav[aria-label="Secciones"]:visible').getByRole("button", { name: /Activos/ }).click();
-  await page.getByRole("button", { name: "Editar Piso de prueba" }).click();
-  await page.getByText("Préstamo o hipoteca").click();
+  await page.getByRole("button", { name: /Añadir hipoteca o préstamo/ }).click();
+  await page.getByLabel(/Apodo o dirección/).fill("Calle de Prueba 1");
   await page.getByLabel("Lo que pediste").fill("180000");
   await page.getByLabel("Cuota mensual").fill("800");
   await page.getByLabel("Cuotas en total").fill("300");
@@ -54,6 +57,8 @@ test("Activos: añadir la hipoteca en la ficha con vista previa del tipo", async
   await expect(page.getByText(/Tipo de interés que sale/)).toBeVisible();
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).assets[0].prestamo || null)).toMatchObject({ capital: 180000, cuota: 800, plazo: 300, pagadas: 36 });
+  await expect(page.getByRole("heading", { name: "Piso de prueba (Calle de Prueba 1)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hipoteca", exact: true })).toBeVisible();
 });
 
 test("un enlace con datos de un activo: se revisa, se aplica y la ficha enseña sus gráficas", async ({ page }) => {
@@ -71,4 +76,17 @@ test("un enlace con datos de un activo: se revisa, se aplica y la ficha enseña 
   await page.getByRole("tab", { name: "Tu cuota, año a año" }).click();
   await expect(page.getByRole("img", { name: /Intereses y capital pagados/ })).toBeVisible();
   if (process.env.CAPTURAS) await page.getByText("Revalorización").scrollIntoViewIfNeeded().then(() => page.screenshot({ path: `${process.env.CAPTURAS}/inmueble-${test.info().project.name}.png` }));
+});
+
+test("en la app instalada: pegar el enlace con los datos dentro de la ficha", async ({ page }) => {
+  await preparar(page, { conPrestamo: false });
+  await page.goto("/");
+  await page.locator('nav[aria-label="Secciones"]:visible').getByRole("button", { name: /Activos/ }).click();
+  await page.getByRole("button", { name: /Añadir hipoteca o préstamo/ }).click();
+  const datos = { nombre: "x", apodo: "Calle de Prueba 2", valor: 250000, prestamo: { capital: 150000, cuota: 700, plazo: 300, pagadas: 12, tin: 3, ref: HOY } };
+  await page.getByLabel("Pegar enlace con los datos").fill("https://misfinanzas.cc/#activo=" + Buffer.from(JSON.stringify(datos)).toString("base64url"));
+  await expect(page.getByText(/Datos cargados/)).toBeVisible();
+  await expect(page.getByLabel("Cuota mensual")).toHaveValue("700");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).assets[0])).toMatchObject({ detalle: "Calle de Prueba 2", value: 250000, prestamo: { tin: 3, cuota: 700 } });
 });

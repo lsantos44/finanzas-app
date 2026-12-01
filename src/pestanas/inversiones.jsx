@@ -627,7 +627,6 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
   const partesMov = nivel.id ? [] : !nivel.e && desglose === "entidad"
     ? a.porEntidad.map((g, i) => ({ k: g.nombre, nombre: g.nombre, entidad: g.nombre, ids: g.filas.map((f) => f.p.id), color: PALETA[i % PALETA.length] }))
     : selFilas.map((f) => ({ k: f.p.id, nombre: f.p.nombre, pos: f.p.id, ids: [f.p.id] }));
-  const ultimaFecha = selFilas.reduce((mx, f) => (f.fechaPrecio && f.fechaPrecio > mx ? f.fechaPrecio : mx), "");
   const guardarPos = (p) => { setInversiones((x) => ({ ...x, posiciones: x.posiciones.some((q) => q.id === p.id) ? x.posiciones.map((q) => (q.id === p.id ? p : q)) : [...x.posiciones, p] })); setEditando(null); };
   const borrar = (id) => { if (window.confirm("¿Quitar esta posición de tus inversiones?")) { setInversiones((x) => ({ ...x, posiciones: x.posiciones.filter((p) => p.id !== id) })); setAbierta(null); } };
   const importar = (lista, reemplazar, aportacion, parciales = []) => {
@@ -700,14 +699,14 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
             </select>
           </div>
 
-          <Panel a={a} ids={selIds} nombre={nombreSel} periodo={periodo} setPeriodo={setPeriodo} referencia={referencia} setReferencia={setReferencia}
+          <Panel a={a} ids={selIds} onAbrir={setAbierta} nombre={nombreSel} periodo={periodo} setPeriodo={setPeriodo} referencia={referencia} setReferencia={setReferencia}
             accion={<Btn size="sm" onClick={actualizar} disabled={cargando || !servidor.listo || !servidor.rasgo} title="Pedir los últimos precios ahora"><RefreshCw size={13} className={cargando ? "animate-spin" : ""} /> {cargando ? "Actualizando" : "Actualizar"}</Btn>}
             vacio={<SinHistoria a={a} ids={selIds} desde={entradaSel} robo={selFilas.some((f) => f.p.robo) && !inv.aportacion} candidato={candidato} onUsarAportacion={() => candidato && usarAportacion(candidato)} onFecha={setAbierta} primerId={selFilas.find((f) => !f.compraConocida)?.p.id || selIds[0]} />}
             cifras={
               <div className="mt-3 grid grid-cols-3 gap-3 border-t pt-3" style={{ borderColor: C.line }}>
                 <Cifra label="Invertido">{sel.invertido ? fmtE0(sel.invertido) : "–"}</Cifra>
                 <Cifra label="Ganas en total" color={colorDe(sel.ganancia)} sub={sel.ganancia == null ? "falta el coste" : pct(sel.gananciaPct)}>{sel.ganancia == null ? "–" : eur(Math.round(sel.ganancia), true).replace(/,00(?=\s?€)/, "")}</Cifra>
-                <Cifra label="Últ. sesión" color={colorDe(sel.hoy)} sub={`${pct(sel.hoyPct)}${ultimaFecha ? ` · ${fechaCorta(ultimaFecha)}` : ""}`}>{eur(Math.round(sel.hoy), true).replace(/,00(?=\s?€)/, "")}</Cifra>
+                <Cifra label="Último día" color={colorDe(sel.hoy)} sub={`${pct(sel.hoyPct)} · cada uno en su último precio`}>{eur(Math.round(sel.hoy), true).replace(/,00(?=\s?€)/, "")}</Cifra>
               </div>
             } />
           {!nivel.id && <Reparto key={nivel.e || "todo"} filas={selFilas} datos={datosA} onAbrir={setAbierta} />}

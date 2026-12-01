@@ -1,4 +1,6 @@
-import { C, CATEGORIES_GASTO, CATEGORIES_INGRESO, EMOJI_CHOICES, GROUP_COLORS, GROUP_EMOJI, RENTA_CONCEPTO, RENTA_CUOTA, RENTA_REVISAR, TIPOS_ACTIVO, calcImputacion, calcRentaInmueble, catColor, fmtE0, fmtPct, monthsCoveredOf, movInGroup, r2, rentaConceptos, tipoActivo, tnum } from "../core.js";
+import { parseEnlaceActivo } from "../ui/enlace-activo.jsx";
+import { Hipoteca } from "../ui/patrimonio.jsx";
+import { C, nombreActivo, CATEGORIES_GASTO, CATEGORIES_INGRESO, EMOJI_CHOICES, GROUP_COLORS, GROUP_EMOJI, RENTA_CONCEPTO, RENTA_CUOTA, RENTA_REVISAR, TIPOS_ACTIVO, calcImputacion, calcRentaInmueble, catColor, fmtE0, fmtPct, monthsCoveredOf, movInGroup, r2, rentaConceptos, tipoActivo, tnum } from "../core.js";
 import { Btn, Card, Modal, Seg, useBackClose } from "../ui/comunes.jsx";
 import { ArrowDownRight, ArrowUpRight, Car, ChevronRight, Download, FileText, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -23,8 +25,9 @@ function CampoFicha({ label, value, onChange, suf, ayuda, step = "any" }) {
   );
 }
 
-function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose }) {
+function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose, abrirPrestamo }) {
   const [name, setName] = useState(asset?.name || "");
+  const [detalle, setDetalle] = useState(asset?.detalle || "");
   const [fiscal, setFiscal] = useState(asset?.fiscal || {});
   const setF = (k, v) => setFiscal((f) => ({ ...f, [k]: v }));
   const anioRenta = new Date().getFullYear() - 1; // la renta que se declara ahora es la del año pasado
@@ -41,6 +44,7 @@ function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose }) {
     return p ? { capital: p.capital, cuota: p.cuota, plazo: p.plazo, tin: p.tin, pagadas: e ? e.pagadas : p.pagadas, pendiente: p.pendiente && e ? Math.round(e.deuda) : undefined } : {};
   });
   const setP = (k, v) => setPrest((x) => ({ ...x, [k]: v }));
+  const [pegado, setPegado] = useState(false);
   const hoyIso = new Date().toISOString().slice(0, 10);
   const prestamoFinal = prestamoValido(prest) ? { capital: prest.capital, cuota: prest.cuota, plazo: prest.plazo, pagadas: prest.pagadas || 0, ref: hoyIso, ...(prest.tin > 0 ? { tin: prest.tin } : {}), ...(prest.pendiente > 0 ? { pendiente: prest.pendiente } : {}) } : undefined;
   // Compra: para ver cuánto se ha revalorizado y lo que has puesto de tu bolsillo.
@@ -57,6 +61,10 @@ function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose }) {
           <div className="flex-1"><label className="text-xs font-medium text-slate-600">Nombre</label>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Coche, Casa, Segunda residencia…" className="mt-1 w-full rounded-lg border px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} /></div>
         </div>
+        <label className="block text-xs font-medium text-slate-600">Apodo o dirección <span className="font-normal text-slate-400">(opcional)</span>
+          <input value={detalle} onChange={(e) => setDetalle(e.target.value)} maxLength={60} placeholder="Por ejemplo: Calle Mayor 3, el Golf…" className="mt-1 w-full rounded-lg border px-3 py-1.5 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
+          <span className="mt-0.5 block text-[11px] font-normal text-slate-500">Se ve entre paréntesis: «{name || "Casa"} ({detalle || "Calle Mayor 3"})». El nombre sigue siendo el mismo, así que no cambia a qué activo van tus gastos.</span>
+        </label>
         <label className="block text-xs font-medium text-slate-600">Tipo
           <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="mt-1 block w-full rounded-lg border bg-white px-2 py-1.5 text-sm" style={{ borderColor: C.line }}>
             <option value="">Automático ({TIPOS_ACTIVO.find((t) => t.v === tipoActivo({ name, emoji, uso }))?.l})</option>
@@ -123,8 +131,24 @@ function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose }) {
               <span className="mt-0.5 block text-[11px] text-slate-500">Si tiene hipoteca y lo dejas vacío, se toma el mes antes de la primera cuota.</span></label>
           </div>
         </details>
-        <details className="rounded-xl border p-3" style={{ borderColor: C.line }} open={!!asset?.prestamo}>
+        <details className="rounded-xl border p-3" style={{ borderColor: C.line }} open={!!asset?.prestamo || !!abrirPrestamo}>
           <summary className="cursor-pointer text-xs font-semibold text-slate-700">Préstamo o hipoteca <span className="font-normal text-slate-500">(lo que te queda por pagar resta de tu patrimonio)</span></summary>
+          {/* En el iPhone, la app de la pantalla de inicio no abre enlaces (van a Safari, que guarda
+              sus datos aparte): se puede pegar aquí el enlace con los datos. */}
+          <label className="mt-3 block text-[11px] text-slate-500">¿Tienes un enlace con los datos? Pégalo aquí:
+            <input onChange={(ev) => {
+              const d = parseEnlaceActivo(ev.target.value);
+              if (!d) return;
+              if (d.prestamo) setPrest({ capital: d.prestamo.capital, cuota: d.prestamo.cuota, plazo: d.prestamo.plazo, tin: d.prestamo.tin, pagadas: estadoPrestamo(d.prestamo)?.pagadas ?? d.prestamo.pagadas, pendiente: d.prestamo.pendiente });
+              if (d.compra) setCompra(d.compra);
+              if (d.value) setValue(String(d.value));
+              if (d.detalle) setDetalle(d.detalle);
+              ev.target.value = "";
+              setPegado(true);
+            }} placeholder="https://misfinanzas.cc/#activo=…" aria-label="Pegar enlace con los datos" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+              className="mt-1 w-full rounded-lg border px-2.5 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
+            {pegado && <span className="mt-1 block font-medium text-emerald-700">✓ Datos cargados: revísalos y pulsa Guardar.</span>}
+          </label>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <CampoFicha label="Lo que pediste" suf="€" value={prest.capital} onChange={(v) => setP("capital", v)} ayuda="El capital inicial" />
             <CampoFicha label="Cuota mensual" suf="€" value={prest.cuota} onChange={(v) => setP("cuota", v)} ayuda="La que te cargan hoy" />
@@ -160,7 +184,7 @@ function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose }) {
         </div>
         <div className="flex justify-between gap-2">
           {asset ? <Btn kind="danger" onClick={onDelete}><Trash2 size={14} /> Eliminar</Btn> : <span />}
-          <div className="flex gap-2"><Btn onClick={onClose}>Cancelar</Btn><Btn kind="primary" disabled={!name.trim()} onClick={() => { const v = parseFloat(String(value).replace(",", ".")); onSave({ name: name.trim(), emoji, categories: [...cats], value: isFinite(v) && v > 0 ? v : undefined, valorFecha: isFinite(v) && v > 0 ? (v === asset?.value && asset?.valorFecha ? asset.valorFecha : hoyIso) : undefined, uso, tipo: tipo || undefined, prestamo: prestamoFinal, compra: compraFinal, ...((uso === "alquiler" || uso === "segunda") ? { fiscal } : {}) }); }}>Guardar</Btn></div>
+          <div className="flex gap-2"><Btn onClick={onClose}>Cancelar</Btn><Btn kind="primary" disabled={!name.trim()} onClick={() => { const v = parseFloat(String(value).replace(",", ".")); onSave({ name: name.trim(), detalle: detalle.trim() || undefined, emoji, categories: [...cats], value: isFinite(v) && v > 0 ? v : undefined, valorFecha: isFinite(v) && v > 0 ? (v === asset?.value && asset?.valorFecha ? asset.valorFecha : hoyIso) : undefined, uso, tipo: tipo || undefined, prestamo: prestamoFinal, compra: compraFinal, ...((uso === "alquiler" || uso === "segunda") ? { fiscal } : {}) }); }}>Guardar</Btn></div>
         </div>
       </div>
     </Modal>
@@ -347,6 +371,7 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
   const [report, setReport] = useState(false);
   useBackClose(report, () => setReport(false));
   const [editing, setEditing] = useState(null);
+  const [abrirPrestamo, setAbrirPrestamo] = useState(false);
   useBackClose(!!editing, () => setEditing(null));
   const save = (data) => {
     if (editing === "new") setAssets((as) => [...as, { id: "a" + Date.now(), ...data }]);
@@ -354,7 +379,7 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
       if (data.name !== editing.name) onRenameAsset?.(editing.name, data.name);
       setAssets((as) => as.map((a) => (a.id === editing.id ? { ...a, ...data } : a)));
     }
-    setEditing(null);
+    setEditing(null); setAbrirPrestamo(false);
   };
   // Resumen por activo en el PERIODO (real, no proyectado), para el vistazo rápido.
   // La rentabilidad, en cambio, es anual y sobre el valor: la misma neta proyectada que enseña
@@ -520,7 +545,7 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
             return (
               <Card key={a.id} className="p-5">
                 <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2.5"><span className="text-2xl">{a.emoji}</span><div><h3 className="font-semibold">{a.name}</h3><p className="text-xs text-slate-400">{a.categories.length ? a.categories.join(" · ") : "Solo movimientos asignados a mano"}</p></div></div>
+                  <div className="flex items-center gap-2.5"><span className="text-2xl">{a.emoji}</span><div><h3 className="font-semibold">{nombreActivo(a)}</h3><p className="text-xs text-slate-400">{a.categories.length ? a.categories.join(" · ") : "Solo movimientos asignados a mano"}</p></div></div>
                   <button type="button" onClick={() => setEditing(a)} aria-label={`Editar ${a.name}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Pencil size={15} /></button>
                 </div>
 
@@ -561,6 +586,19 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
                     )}
                   </div>
                 )}
+                {/* La hipoteca, aquí, en la ficha de lo que financia: es su sitio. */}
+                {(() => {
+                  const ep = a.prestamo ? estadoPrestamo(a.prestamo) : null;
+                  if (ep) return <div className="mt-4"><Hipoteca asset={a} e={ep} sinTitulo /></div>;
+                  if (tipoActivo(a) !== "inmueble" && tipoActivo(a) !== "vehiculo") return null;
+                  return (
+                    <button type="button" onClick={() => { setAbrirPrestamo(true); setEditing(a); }}
+                      className="mt-4 flex w-full items-center gap-2 rounded-xl border border-dashed px-3 py-2.5 text-left text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.lineStrong }}>
+                      <Plus size={15} style={{ color: C.accent }} />
+                      <span><span className="font-medium" style={{ color: C.accent }}>Añadir hipoteca o préstamo</span><span className="block text-[11px] text-slate-500">Lo que te queda, cuándo terminas, intereses y qué pasa si amortizas.</span></span>
+                    </button>
+                  );
+                })()}
                 {(a.prestamo || a.compra) && <InmuebleGraficas a={a} />}
                 {/* Ingresos vs gastos del periodo, en barra, para compararlos de un vistazo. */}
                 <div className="mt-4 space-y-2">
@@ -607,7 +645,7 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
           })}
         </div>
       </>)}
-      {editing && <AssetModal asset={editing === "new" ? null : editing} allAssets={assets} onClose={() => setEditing(null)} onSave={save} onDelete={() => { if (onDeleteAsset ? onDeleteAsset(editing) : true) setEditing(null); }} />}
+      {editing && <AssetModal asset={editing === "new" ? null : editing} allAssets={assets} abrirPrestamo={abrirPrestamo} onClose={() => { setEditing(null); setAbrirPrestamo(false); }} onSave={save} onDelete={() => { if (onDeleteAsset ? onDeleteAsset(editing) : true) setEditing(null); }} />}
       {report && <RentaReport assets={assets} agg={rentaAgg || agg} periodLabel={periodLabel} onClose={() => setReport(false)} />}
     </div>
   );
