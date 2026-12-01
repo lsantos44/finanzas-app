@@ -6,9 +6,13 @@ cifras **coincidan con las suyas**, y qué significa cada cifra.
 
 ## Cómo cargar tus inversiones
 
-Cuatro formas, de más completa a más técnica:
+Pulsa **Añadir** (o *Añadir mis inversiones* la primera vez): la app pregunta dónde las tienes
+(un bróker, tu banco o gestora, una cartera automatizada o una entidad de otro país) y te lleva al
+método que mejor funciona allí, con los pasos para descargar el archivo de tu bróker. Si ya sabes
+lo que quieres, abajo tienes *Archivo*, *Capturas* y *A mano*. Los métodos, de más completo a más
+técnico:
 
-1. **Importar el archivo de tu bróker** (Inversiones → *Importar*). El CSV o Excel de operaciones
+1. **Importar el archivo de tu bróker**. El CSV o Excel de operaciones
    que descargas de DEGIRO («Transacciones»), Revolut, Interactive Brokers, MyInvestor, Trade
    Republic o tu banco. Se lee en tu dispositivo (no se envía a nadie): cada compra y venta con su
    fecha, cantidad, importe y comisiones. Las columnas se reconocen por su nombre, en español o
@@ -59,7 +63,7 @@ base del ahorro de cada año, con las reglas generales del IRPF:
 | Ganancia o pérdida | lo que recibiste (con comisiones) − lo que te costó (con comisiones), en euros al cambio de cada día |
 | Orden de venta | lo más antiguo primero (FIFO), por ISIN y contando todas tus plataformas juntas (Hacienda lo aplica por contribuyente, no por bróker); clases distintas de un fondo son valores distintos |
 | Retención | los reembolsos de fondos con ganancia llevan un 19 % de retención, ya pagado: se descuenta de lo que quedaría por pagar |
-| Brókers extranjeros | sus ventas no salen en el borrador: se marcan para añadirlas a mano |
+| Brókers extranjeros | sus ventas no salen en el borrador: se marcan para añadirlas a mano. La app reconoce los conocidos (DEGIRO, Revolut, Interactive Brokers…); cualquier otra entidad de fuera la marcas tú en *¿Cuáles de tus entidades están fuera de España?* o desde el asistente |
 | Traspasos entre fondos | no tributan; el fondo nuevo hereda el coste y la fecha del anterior |
 | Regla de los dos meses | una pérdida con recompra del mismo valor 2 meses antes o después (12 si es un fondo que no cotiza) se aplaza |
 | Compensación | ganancias y pérdidas del año; si sale negativo, en los 4 años siguientes |
