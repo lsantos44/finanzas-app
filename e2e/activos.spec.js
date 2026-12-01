@@ -6,6 +6,7 @@ test("Activos: filtrar por tipo cambia la lista y las cifras, y se recuerda", as
   const secciones = page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true });
   await secciones.getByRole("button", { name: /Activos/ }).click();
   const filas = page.locator("button[aria-expanded]");
+  await expect(filas.first()).toBeVisible(); // la pestaña se carga aparte: hay que esperarla
   const todos = await filas.count();
   expect(todos).toBeGreaterThan(1);
   await page.getByRole("group", { name: "Filtrar activos" }).getByRole("button", { name: /Vehículos/ }).click();
