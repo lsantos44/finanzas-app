@@ -2,6 +2,7 @@ import { AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, esOpenR
 import { Btn, Grupo, Modal, Seg } from "./comunes.jsx";
 import { AccesoOtroNavegador, PrimerosPasos } from "./portada.jsx";
 import { PersonasDeCasa } from "./casa.jsx";
+import { ContrasenaServidor } from "./contrasena-servidor.jsx";
 import { juntarCredencial, leerLlave } from "../cifrado.js";
 import { AlertTriangle, CalendarDays, Check, Download, FileText, GitBranch, History, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -222,6 +223,8 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
               <input type="password" value={bank.token} onChange={(e) => bank.onChange({ token: e.target.value })} placeholder="tu token" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
                 className="mt-0.5 w-full rounded-lg border px-2.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
             </label>
+            {/* Solo quien instaló el servidor: la contraseña de una invitada ya es aleatoria. */}
+            {!leerLlave() && <ContrasenaServidor workerUrl={bank.workerUrl} token={bank.token} rasgos={sync?.backendInfo?.rasgos || null} onGuardar={(t) => bank.onChange({ token: t })} />}
 
             {/* Bancos conectados */}
             {bank.connections.length > 0 && (

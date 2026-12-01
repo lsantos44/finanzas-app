@@ -39,6 +39,9 @@ test("conectar el banco por el camino corto y elegir cuentas al volver", async (
   await page.getByText("Cuenta nómina").click();
   await page.getByRole("button", { name: "Seguir esta cuenta" }).click();
   await expect.poll(() => pedidas.includes("/bank/transactions")).toBe(true);
+  // Antes de ir al banco, la app registró su código en el servidor.
+  expect(pedidas.indexOf("/bank/inicio")).toBeGreaterThan(-1);
+  expect(pedidas.indexOf("/bank/inicio")).toBeLessThan(pedidas.indexOf("/bank/auth"));
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:bank:v1")).connections[0])).toMatchObject({ aspsp: "BBVA", sessionId: "sesion-1", accountUid: "u1" });
   await page.getByRole("button", { name: "Ver mis movimientos" }).click();
   await expect(page.getByRole("button", { name: /Banco sincronizado/ })).toBeVisible();

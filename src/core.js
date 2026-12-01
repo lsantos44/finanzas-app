@@ -3673,6 +3673,9 @@ const RASGOS_BACKEND = {
   "miembros": "invitar a alguien de casa a su propio espacio",
   "banco-por-persona": "que nadie más de tu servidor pueda leer tus conexiones bancarias",
   "freno-contrasenas": "freno a quien intente adivinar tu contraseña",
+  "banco-inicio": "que las conexiones bancarias solo puedan empezar desde tu app",
+  "cambio-contrasena": "cambiar la contraseña del servidor sin perder datos",
+  "invitacion-caduca": "invitaciones que caducan si no se abren en 72 horas",
 };
 
 /* Conciliación: ¿cuadran los movimientos con el saldo que da el banco tras cada uno? Día a día,
