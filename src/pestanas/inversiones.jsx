@@ -179,7 +179,7 @@ function Detalle({ f, datos, onClose, onEditar, onBorrar, onFecha }) {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Cifra label="Valor">{fmtE(f.valor)}</Cifra>
         <Cifra label="Último cambio" color={colorDe(f.hoy)} sub={pct(f.hoyPct)}>{eur(f.hoy, true)}</Cifra>
-        <Cifra label="Ganas desde tu compra" color={colorDe(f.resultado)} sub={f.resultado == null ? "falta el coste" : pct(f.resultadoPct)}>{f.resultado == null ? "–" : eur(f.resultado, true)}</Cifra>
+        <Cifra label="G/P desde tu compra" color={colorDe(f.resultado)} sub={f.resultado == null ? "falta el coste" : pct(f.resultadoPct)}>{f.resultado == null ? "–" : eur(f.resultado, true)}</Cifra>
         <Cifra label="Peso en tu cartera">{pct(f.peso, false)}</Cifra>
       </div>
       {f.precio != null && f.precioMedio != null && (
@@ -617,7 +617,10 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
     const valor = selFilas.reduce((x, f) => x + f.valor, 0), hoy = selFilas.reduce((x, f) => x + (f.hoy || 0), 0);
     const cc = selFilas.filter((f) => f.coste != null);
     const invertido = cc.reduce((x, f) => x + f.coste, 0), valorCC = cc.reduce((x, f) => x + f.valor, 0);
-    return { valor, hoy, hoyPct: valor - hoy ? hoy / (valor - hoy) : null, invertido, ganancia: cc.length ? valorCC - invertido : null, gananciaPct: invertido ? valorCC / invertido - 1 : null, sinCoste: selFilas.length - cc.length };
+    // Los que no tienen coste (no se sabe lo que costaron) suman en el valor, pero no pueden
+    // entrar en lo invertido ni en la G/P: se dice cuáles y cuánto valen.
+    const sinCosteFilas = selFilas.filter((f) => f.coste == null);
+    return { valor, hoy, hoyPct: valor - hoy ? hoy / (valor - hoy) : null, invertido, valorCC, ganancia: cc.length ? valorCC - invertido : null, gananciaPct: invertido ? valorCC / invertido - 1 : null, sinCoste: sinCosteFilas.length, sinCosteFilas, valorSinCoste: sinCosteFilas.reduce((x, f) => x + f.valor, 0) };
   })();
   const nombreSel = nivel.id ? selFilas[0]?.p.nombre : nivel.e || "Todas tus inversiones";
   const selIds = selFilas.map((f) => f.p.id);
@@ -704,9 +707,15 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
             vacio={<SinHistoria a={a} ids={selIds} desde={entradaSel} robo={selFilas.some((f) => f.p.robo) && !inv.aportacion} candidato={candidato} onUsarAportacion={() => candidato && usarAportacion(candidato)} onFecha={setAbierta} primerId={selFilas.find((f) => !f.compraConocida)?.p.id || selIds[0]} />}
             cifras={
               <div className="mt-3 grid grid-cols-3 gap-3 border-t pt-3" style={{ borderColor: C.line }}>
-                <Cifra label="Invertido">{sel.invertido ? fmtE0(sel.invertido) : "–"}</Cifra>
-                <Cifra label="Ganas en total" color={colorDe(sel.ganancia)} sub={sel.ganancia == null ? "falta el coste" : pct(sel.gananciaPct)}>{sel.ganancia == null ? "–" : eur(Math.round(sel.ganancia), true).replace(/,00(?=\s?€)/, "")}</Cifra>
+                <Cifra label="Invertido" sub={sel.sinCoste && sel.invertido ? `vale hoy ${fmtE0(sel.valorCC)}` : null}>{sel.invertido ? fmtE0(sel.invertido) : "–"}</Cifra>
+                <Cifra label="G/P total" color={colorDe(sel.ganancia)} sub={sel.ganancia == null ? "falta el coste" : `${pct(sel.gananciaPct)} · antes de impuestos`}>{sel.ganancia == null ? "–" : eur(Math.round(sel.ganancia), true).replace(/,00(?=\s?€)/, "")}</Cifra>
                 <Cifra label="Último día" color={colorDe(sel.hoy)} sub={`${pct(sel.hoyPct)} · cada uno en su último precio`}>{eur(Math.round(sel.hoy), true).replace(/,00(?=\s?€)/, "")}</Cifra>
+                {sel.sinCoste > 0 && sel.invertido > 0 && (
+                  <p className="col-span-3 -mt-1 rounded-lg px-2.5 py-2 text-[11px] leading-relaxed" style={{ ...tnum, background: C.warnSoft, color: C.warn }}>
+                    {sel.sinCoste === 1 ? "Un producto no tiene" : `${sel.sinCoste} productos no tienen`} lo que te costó ({sel.sinCosteFilas.map((f) => f.p.nombre).join(", ")}): sus {fmtE0(sel.valorSinCoste)} están en el valor de arriba, pero no en «Invertido» ni en la G/P. Por eso {fmtE0(sel.valor)} − {fmtE0(sel.invertido)} no da la G/P.{" "}
+                    <button type="button" className="font-semibold underline" onClick={() => setEditando(sel.sinCosteFilas[0].p)}>Poner su coste</button>
+                  </p>
+                )}
               </div>
             } />
           {!nivel.id && <Reparto key={nivel.e || "todo"} filas={selFilas} datos={datosA} onAbrir={setAbierta} />}
@@ -730,7 +739,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
           <details className="rounded-2xl border bg-white px-4 py-3 text-sm" style={{ borderColor: C.line }}>
             <summary className="cursor-pointer font-semibold">¿Cómo se calcula?</summary>
             <ul className="mt-2 list-disc space-y-1.5 pl-5 text-slate-600">
-              <li><strong>Ganas en total</strong> = valor hoy − lo invertido. Coincide con tu entidad si tienes las mismas participaciones y el mismo coste (importa su archivo o captura su ficha).</li>
+              <li><strong>G/P total</strong> (ganancia o pérdida) = lo que vale hoy − lo que invertiste, de los productos de los que se sabe el coste. Ya descuenta las comisiones de compra que vengan en tu archivo; los impuestos, no (se pagan al vender). Coincide con tu entidad si tienes las mismas participaciones y el mismo coste.</li>
               <li><strong>Resultado de un periodo</strong> = valor al final − al principio − lo que pusiste entre medias. Lo que compraste dentro del periodo cuenta desde ese día.</li>
               <li><strong>Precios</strong>: acciones cada media hora en horario de bolsa; fondos una vez al día, con 1–2 días de retraso (por eso a veces no cuadra al céntimo con tu banco).</li>
               <li>Todo el detalle, en <a className="underline" href="https://github.com/lsantos44/finanzas-app/blob/main/docs/INVERSIONES.md" target="_blank" rel="noopener noreferrer">la guía de Inversiones</a>.</li>

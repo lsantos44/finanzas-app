@@ -96,3 +96,21 @@ test("una entidad de otro país se marca como extranjera para la Renta y el 720"
   await page.getByLabel(/Cómo se llama la entidad/).fill("DEGIRO");
   await expect(page.getByText(/La tengo como extranjera/)).toBeVisible();
 });
+
+test("G/P: si un producto no tiene coste, se dice cuál y cuánto vale (por eso valor − invertido no da la G/P)", async ({ page }) => {
+  await preparar(page);
+  await page.addInitScript(() => {
+    const c = JSON.parse(localStorage.getItem("finz:cfg:v1"));
+    c.inversiones = { posiciones: [
+      { id: "p1", nombre: "Fondo con coste", entidad: "Banco", tipo: "fondo", participaciones: 10, coste: 1000, valorAlta: 1200 },
+      { id: "p2", nombre: "Plan sin coste", entidad: "Banco", tipo: "fondo", participaciones: 5, valorAlta: 500 },
+    ], aportacion: null };
+    localStorage.setItem("finz:cfg:v1", JSON.stringify(c));
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Invers/ }).first().click();
+  await expect(page.getByText("G/P total", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Un producto no tiene lo que te costó \(Plan sin coste\)/)).toBeVisible();
+  await page.getByRole("button", { name: "Poner su coste" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
