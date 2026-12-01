@@ -1,3 +1,4 @@
+import { AvisoInstalar } from "./puesta-en-marcha.jsx";
 import { ACCESS_MIN, C, DEPLOY_URL, GUIA_URL, IMPORT_CURRENCIES, abrirAcceso, accesoGuardado, fmtCuando, fmtDate, fmtE, leerAccesoGuardado, makeAccessLink, marcarAccesoGuardado, nfNum, parseAccessLink, recordarAcceso, tnum } from "../core.js";
 import { Btn, Card, Modal, Spinner } from "./comunes.jsx";
 import { AlertTriangle, Check, ChevronRight, FileText, Info, Landmark, RefreshCw, Sparkles, Upload, Wallet, X } from "lucide-react";
@@ -39,9 +40,9 @@ function PrimerosPasos({ tieneDatos, tieneSync, tieneBanco, tieneIA, onIr }) {
     { id: "datos", hecho: tieneDatos, titulo: "Trae tus movimientos", gana: "Verlo todo clasificado por categorías y por activos.",
       coste: "Sin instalar nada", accion: tieneDatos ? null : { texto: "Importar un archivo", ir: "cerrar" } },
     { id: "sync", hecho: tieneSync, titulo: "Sincroniza entre dispositivos", gana: "Los mismos datos en el móvil y en el ordenador, siempre al día.",
-      coste: "Requiere tu propio backend · ~20 min", accion: { texto: tieneSync ? "Ver ajustes" : "Cómo se monta", ir: tieneSync ? "sync" : "guia" } },
+      coste: "Requiere tu propio servidor privado (gratis) · ~20 min", accion: { texto: tieneSync ? "Ver ajustes" : "Cómo se monta", ir: tieneSync ? "sync" : "guia" } },
     { id: "banco", hecho: tieneBanco, titulo: "Conecta tu banco", gana: "Los movimientos entran solos cada pocas horas, sin descargar extractos.",
-      coste: "Requiere backend y cuenta en Enable Banking · ~20 min más", accion: { texto: tieneBanco ? "Ver ajustes" : "Cómo se monta", ir: tieneBanco ? "banco" : "guia" } },
+      coste: "Requiere servidor y cuenta en Enable Banking · ~20 min más", accion: { texto: tieneBanco ? "Ver ajustes" : "Cómo se monta", ir: tieneBanco ? "banco" : "guia" } },
     { id: "ia", hecho: tieneIA, titulo: "Deja que la IA te ayude a clasificar", gana: "Reconoce comercios que no sabes de qué son.",
       coste: "Solo pegar tu clave de un proveedor", accion: { texto: tieneIA ? "Ver ajustes" : "Configurar", ir: "ia" } },
   ];
@@ -143,7 +144,7 @@ function EntrarModal({ inicial, auto, onEntrar, onClose }) {
       setBusy(false);
     }
     const u = u0.trim().replace(/\/+$/, ""), t = t0.trim();
-    if (!/^https?:\/\//.test(u)) { setRes({ ok: false, text: "Pega tu enlace de acceso, o la dirección de tu backend (empieza por https://)." }); return; }
+    if (!/^https?:\/\//.test(u)) { setRes({ ok: false, text: "Pega tu enlace de acceso, o la dirección de tu servidor (empieza por https://)." }); return; }
     if (!t) { setRes({ ok: false, text: "Falta el token." }); return; }
     setBusy(true); setRes(null);
     try { const r = await onEntrar(u, t); setRes(r); if (r?.ok) setHecho({ u, t }); } finally { setBusy(false); }
@@ -181,7 +182,7 @@ function EntrarModal({ inicial, auto, onEntrar, onClose }) {
       ) : (
         <form id="finz-entrar" onSubmit={(e) => { e.preventDefault(); ir(url, tok); }} className="space-y-3" autoComplete="on">
           {inicial ? (
-            <p className="text-sm text-slate-600">Vas a entrar con tu backend en <strong className="break-all">{host}</strong>. Llegarán tus datos y tus bancos, y la sincronización quedará activada en este navegador.</p>
+            <p className="text-sm text-slate-600">Vas a entrar con tu servidor en <strong className="break-all">{host}</strong>. Llegarán tus datos y tus bancos, y la sincronización quedará activada en este navegador.</p>
           ) : (
             <p className="text-sm text-slate-600">La forma más rápida: abre <strong>tu enlace de acceso</strong> (búscalo en tu email: «Mi acceso a Mis Finanzas») o pégalo aquí abajo.</p>
           )}
@@ -194,7 +195,7 @@ function EntrarModal({ inicial, auto, onEntrar, onClose }) {
             </label>
           )}
           <div className={inicial && !res ? "hidden" : "space-y-3"}>
-            <label className="block text-xs font-medium text-slate-600">Enlace de acceso o dirección de tu backend
+            <label className="block text-xs font-medium text-slate-600">Enlace de acceso o dirección de tu servidor
               <input name="username" autoComplete="username" inputMode="url" value={url} onChange={(e) => onUrl(e.target.value)}
                 placeholder="Pega aquí tu enlace" autoCapitalize="off" autoCorrect="off" spellCheck={false} className={campo} style={{ borderColor: C.line }} />
             </label>
@@ -206,7 +207,7 @@ function EntrarModal({ inicial, auto, onEntrar, onClose }) {
               <summary className="cursor-pointer font-medium text-slate-600">No tengo el enlace</summary>
               <div className="mt-1.5 space-y-1.5">
                 <p><strong>Si tienes a mano el otro dispositivo:</strong> allí, Ajustes → Tus datos y sincronización → «Tu acceso en otros dispositivos» → «Enviármelo por email».</p>
-                <p><strong>Si no:</strong> recupéralo en Cloudflare, que es donde vive tu backend. Entra en dash.cloudflare.com → Workers. La <strong>dirección</strong> es la que acaba en <code>.workers.dev</code>. El <strong>token</strong> no se puede leer (es un secreto). Puedes poner uno nuevo (tu Worker → Settings → Variables and Secrets → <code>PROXY_TOKEN</code> → Edit → Deploy), pero ojo: <strong>tu copia del servidor va ligada al token</strong>, así que con uno nuevo el servidor empieza vacío. Tus datos vuelven si te queda algún navegador con la app: entra en él con el token nuevo y se guardan solos. Si no te queda ninguno, la copia antigua solo se recupera con el token antiguo. Por eso conviene tener el enlace en el correo.</p>
+                <p><strong>Si no:</strong> recupéralo en Cloudflare, que es donde vive tu servidor. Entra en dash.cloudflare.com → Workers. La <strong>dirección</strong> es la que acaba en <code>.workers.dev</code>. El <strong>token</strong> no se puede leer (es un secreto). Puedes poner uno nuevo (tu Worker → Settings → Variables and Secrets → <code>PROXY_TOKEN</code> → Edit → Deploy), pero ojo: <strong>tu copia del servidor va ligada al token</strong>, así que con uno nuevo el servidor empieza vacío. Tus datos vuelven si te queda algún navegador con la app: entra en él con el token nuevo y se guardan solos. Si no te queda ninguno, la copia antigua solo se recupera con el token antiguo. Por eso conviene tener el enlace en el correo.</p>
               </div>
             </details>
           </div>
@@ -311,11 +312,11 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
       const r = await fetch(base + "/store/status", { headers: conToken && tok.trim() ? { Authorization: "Bearer " + tok.trim() } : {} });
       if (r.status === 401) {
         setRes({ ok: false,
-          texto: conToken ? "La contraseña no coincide con la del Worker." : "Tu backend responde, pero pide contraseña.",
+          texto: conToken ? "La contraseña no coincide con la del Worker." : "Tu servidor responde, pero pide contraseña.",
           detalle: conToken ? "Revisa que la hayas pegado igual en Cloudflare, sin espacios ni saltos de línea al final." : null });
         return false;
       }
-      if (!r.ok) { setRes({ ok: false, texto: `Tu backend respondió ${r.status}.`, detalle: "Comprueba que la dirección es correcta y que lo has desplegado." }); return false; }
+      if (!r.ok) { setRes({ ok: false, texto: `Tu servidor respondió ${r.status}.`, detalle: "Comprueba que la dirección es correcta y que lo has desplegado." }); return false; }
       const d = await r.json();
       if (!d.bindingDB) {
         setRes({ ok: false, texto: "Responde, pero le falta la base de datos.",
@@ -331,7 +332,7 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
         return false;
       }
       setRes({ ok: true,
-        texto: conToken ? "Todo correcto: responde, la contraseña coincide y la base de datos funciona." : "Tu backend responde y la base de datos funciona.",
+        texto: conToken ? "Todo correcto: responde, la contraseña coincide y la base de datos funciona." : "Tu servidor responde y la base de datos funciona.",
         detalle: !conToken && !d.tieneToken ? "Aún no tiene contraseña: la pondremos en el paso siguiente." : null });
       return true;
     } catch (e) {
@@ -380,7 +381,7 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
     setProbando(true); setRes(null); setBancos([]); setBanco(""); setFicha(null);
     try {
       const r = await pedir(`/bank/aspsps?country=${encodeURIComponent(pais)}`);
-      if (!r.ok) throw new Error("el backend devolvió " + r.status);
+      if (!r.ok) throw new Error("el servidor devolvió " + r.status);
       const d = await r.json();
       const nombres = [...new Set(((Array.isArray(d) ? d : d.aspsps) || []).map((a) => a.name).filter(Boolean))].sort((x, y) => x.localeCompare(y, "es"));
       setBancos(nombres);
@@ -446,7 +447,7 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
   };
 
   return (
-    <Modal title="Conectar tu backend" subtitle={quiereBanco === false ? "Unos 20 minutos, gratis" : "Unos 35 minutos, gratis"} onClose={onClose}
+    <Modal title="Conectar tu servidor" subtitle={quiereBanco === false ? "Unos 20 minutos, gratis" : "Unos 35 minutos, gratis"} onClose={onClose}
       footer={(
         <div className="flex items-center justify-between gap-2">
           <Btn onClick={() => (paso === 0 ? onClose() : (setRes(null), setPaso(paso === 99 ? 3 : paso - 1)))}>{paso === 0 ? "Ahora no" : "Atrás"}</Btn>
@@ -474,8 +475,8 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
         )}
 
         {paso === 1 && (
-          <Paso n={2} titulo="Instala tu backend">
-            <p>Tu backend es un pequeño programa que vive gratis en tu cuenta de Cloudflare. Se instala con un botón:</p>
+          <Paso n={2} titulo="Instala tu servidor">
+            <p>Tu servidor es un pequeño programa que vive gratis en tu cuenta de Cloudflare. Se instala con un botón:</p>
             <ol className="list-decimal space-y-1 pl-5 text-[13px]">
               <li>Si no tienes cuenta de <strong>GitHub</strong>, créala primero en <a href="https://github.com/signup" target="_blank" rel="noopener noreferrer" className="font-semibold hover:underline" style={{ color: C.accent }}>github.com/signup</a> (gratis, 2 minutos). El botón la usa para guardar tu copia del programa.</li>
               <li>Pulsa el botón de abajo. Te pedirá entrar en Cloudflare y autorizar GitHub; si pregunta a qué repositorios dar acceso, basta con el nuevo.</li>
@@ -497,7 +498,7 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
 
         {paso === 2 && (
           <Paso n={3} titulo="Ponle una contraseña">
-            <p>Para que solo tú puedas usar tu backend. Te la genero yo, que es más segura que una inventada:</p>
+            <p>Para que solo tú puedas usar tu servidor. Te la genero yo, que es más segura que una inventada:</p>
             <div className="flex flex-wrap items-center gap-2">
               <input value={tok} onChange={(e) => { setTok(e.target.value); setRes(null); }} placeholder="pulsa Generar"
                 autoCapitalize="off" autoCorrect="off" spellCheck={false}
@@ -527,7 +528,7 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
 
         {paso === 3 && (
           <Paso n={4} titulo="¿Quieres conectar tu banco?">
-            <p>Con el backend ya tienes sincronización entre dispositivos. Conectar el banco añade que los movimientos entren solos, sin descargar extractos.</p>
+            <p>Con el servidor ya tienes sincronización entre dispositivos. Conectar el banco añade que los movimientos entren solos, sin descargar extractos.</p>
             <p className="text-[12px]">Hace falta además una cuenta en <strong>Enable Banking</strong>, el proveedor autorizado que habla con los bancos. Es gratuita para tus propias cuentas y lleva unos 15 minutos más.</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <button type="button" onClick={() => setQuiereBanco(true)}
@@ -619,7 +620,7 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
 
         {paso === 99 && (
           <Paso n={4} titulo="Listo">
-            <p>Tu backend está conectado. Para usar tus datos en otro móvil u ordenador, abre allí tu enlace de acceso. Si aún no te lo has mandado:</p>
+            <p>Tu servidor está conectado. Para usar tus datos en otro móvil u ordenador, abre allí tu enlace de acceso. Si aún no te lo has mandado:</p>
             <CompartirAcceso workerUrl={limpia(url)} token={tok.trim()} />
             <p className="text-[12px] text-slate-500">Por si lo prefieres a mano:</p>
             <div className="rounded-xl border p-3" style={{ borderColor: C.line, background: C.surfaceAlt }}>
@@ -670,12 +671,14 @@ function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente
         </div>
       )}
 
+      <AvisoInstalar />
+
       {parsing ? (
         <Card className="mt-5 flex items-center justify-center p-10"><Spinner label="Leyendo el archivo…" /></Card>
       ) : (
         <>
           {/* El orden importa más de lo que parece. Antes el banco iba primero y marcado como
-              recomendado, pero exige montar un backend y una cuenta en Enable Banking: cuarenta
+              recomendado, pero exige montar un servidor y una cuenta en Enable Banking: cuarenta
               minutos antes de ver un gráfico. Quien llega tiene que poder probar la app en un
               minuto y decidir después si le compensa instalar algo. */}
           {/* Tres puntos de partida: dos para quien empieza (extracto o banco) y uno para quien
@@ -691,7 +694,7 @@ function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente
               </span>
               <span className="mt-3 block text-base font-semibold">Trae tu extracto</span>
               <span className="mt-1 block text-xs leading-relaxed text-slate-500">
-                Descárgalo desde la web de tu banco, en <strong>CSV o Excel</strong>, y tráelo aquí. Un minuto, sin registrarte en nada.
+                En la web o la app de tu banco, busca «Descargar movimientos» (en <strong>Excel</strong> o <strong>CSV</strong>) y tráelo aquí. Un minuto, sin registrarte en nada.
               </span>
               <div className="mt-3"><DropZone onFiles={onFiles} compact /></div>
             </div>
@@ -704,7 +707,7 @@ function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente
               </span>
               <span className="mt-3 block text-base font-semibold">Conectar tu banco</span>
               <span className="mt-1 block text-xs leading-relaxed text-slate-500">
-                Los movimientos entran solos cada pocas horas, sin descargar nada. Más cómodo, pero hay que montar un backend propio: unos 20 minutos.
+                Los movimientos entran solos cada pocas horas, sin descargar nada. Más cómodo, pero hay que montar un servidor propio: unos 20 minutos.
               </span>
               <span className="mt-auto pt-3 inline-flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
                 Ver cómo <ChevronRight size={13} className="transition-transform group-hover:translate-x-0.5" />
@@ -729,7 +732,7 @@ function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente
                 caso (ya uso la app), solo que por otro camino. */}
             {onSettings && (
               <p className="mt-3 border-t pt-2.5 text-xs text-slate-500" style={{ borderColor: C.line }}>
-                ¿Sin backend? <button type="button" onClick={onSettings} className="font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500" style={{ color: C.accent }}>Restaura una copia (.json)</button>
+                ¿Sin servidor? <button type="button" onClick={onSettings} className="font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500" style={{ color: C.accent }}>Restaura una copia (.json)</button>
               </p>
             )}
           </div>

@@ -10,8 +10,7 @@ test("la demo carga y todas las pestañas se abren sin errores", async ({ page }
 
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
-  // La demo pasa por la misma vista previa que un extracto real.
-  await page.getByRole("button", { name: "Importar", exact: true }).click();
+  // La demo entra directa, sin la pantalla de comprobación.
   // Las pestañas viven en la barra «Secciones» (arriba en escritorio, abajo en el móvil).
   const secciones = page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true });
   await expect(secciones.getByRole("button", { name: /Activos/ })).toBeVisible();

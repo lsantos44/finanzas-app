@@ -66,7 +66,7 @@ function VersionesServidor({ sync }) {
   );
 }
 
-function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcoming, movsCount, aiOn, setAiOn, ai, setAi, aiDetail, setAiDetail, aiProfiles, onSaveAiProfile, onActivateAiProfile, onDeleteAiProfile, materialidad, setMaterialidad, onExport, onImportFile, onWipe, snapCount, snapTooBig, onListSnaps, onRestoreSnap, imports, onDeleteImport, trashed, onRestoreTrash, onPurgeTrash, onRulesAudit, onToggleRule, onRemoveRule, onUpdateRuleCat, onFindDupes, onTrashDupes, assetMem, onForgetAssetMem, onForgetAllAssetMem, onDrillIds, onAsistente, sync, bank, tabsOcultas, onToggleTab, ordenTabs, onReordenarTabs }) {
+function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcoming, movsCount, aiOn, setAiOn, ai, setAi, aiDetail, setAiDetail, aiProfiles, onSaveAiProfile, onActivateAiProfile, onDeleteAiProfile, materialidad, setMaterialidad, onExport, onImportFile, onWipe, snapCount, snapTooBig, onListSnaps, onRestoreSnap, imports, onDeleteImport, trashed, onRestoreTrash, onPurgeTrash, onRulesAudit, onToggleRule, onRemoveRule, onUpdateRuleCat, onFindDupes, onTrashDupes, assetMem, onForgetAssetMem, onForgetAllAssetMem, onDrillIds, onAsistente, sync, bank, tabsOcultas, onToggleTab, ordenTabs, onReordenarTabs, abrirInicial }) {
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [wipeServidor, setWipeServidor] = useState(false);
   const [confirmDel, setConfirmDel] = useState(null); // archivo pendiente de confirmar borrado
@@ -84,7 +84,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
   const [snaps, setSnaps] = useState(null);
   const [snapsOpen, setSnapsOpen] = useState(false);
   const [dupes, setDupes] = useState(null); // null = sin buscar; [] = buscado y limpio
-  const [abrir, setAbrir] = useState(null);  // grupo al que saltar desde Primeros pasos
+  const [abrir, setAbrir] = useState(abrirInicial || null);  // grupo al que saltar (Primeros pasos, puesta en marcha)
   const [primerosOcultos, setPrimerosOcultos] = useState(() => { try { return !!localStorage.getItem("finz:primeros-ocultos"); } catch { return false; } });
   const fileRef = useRef(null);
   const custom = ai.provider !== "claude";
@@ -158,7 +158,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
         </section>
         {sync && (
         <section>
-          <h3 className="text-sm font-semibold">Sincronizar con tu backend</h3>
+          <h3 className="text-sm font-semibold">Sincronizar con tu servidor</h3>
           <AvisoBackend info={sync.backendInfo} />
           <p className="mt-1 text-xs text-slate-500">
             Guarda tus datos en tu propio Worker, usando la URL y el token de arriba. No necesita Google ni volver a autorizar nada: una vez puesto, funciona siempre. Funciona en todos tus dispositivos.
@@ -211,11 +211,11 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
           <p className="mt-1 text-xs text-slate-500">Conecta tus bancos y baja los movimientos automáticamente, sin CSV. Puedes conectar varios.</p>
           {onAsistente && <button type="button" onClick={() => { onClose(); onAsistente(); }} className="mt-1 text-xs font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500" style={{ color: C.accent }}>Abrir el asistente de conexión paso a paso</button>}
           <div className="mt-2 space-y-2">
-            <label className="block text-xs text-slate-600">URL del backend (tu Worker)
+            <label className="block text-xs text-slate-600">URL del servidor (tu Worker)
               <input value={bank.workerUrl} onChange={(e) => bank.onChange({ workerUrl: e.target.value })} placeholder="https://…workers.dev" autoCapitalize="off" autoCorrect="off" spellCheck={false}
                 className="mt-0.5 w-full rounded-lg border px-2.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.lineStrong }} />
             </label>
-            <label className="block text-xs text-slate-600">Token del backend <span className="font-normal text-slate-400">(tu PROXY_TOKEN de Cloudflare)</span>
+            <label className="block text-xs text-slate-600">Token del servidor <span className="font-normal text-slate-400">(tu PROXY_TOKEN de Cloudflare)</span>
               <input type="password" value={bank.token} onChange={(e) => bank.onChange({ token: e.target.value })} placeholder="tu token" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
                 className="mt-0.5 w-full rounded-lg border px-2.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
             </label>
@@ -328,7 +328,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
                   const mal = c.viejo || viejo || (c.errores || []).length;
                   return (
                     <p className="mt-1 rounded-lg px-2 py-1.5 text-[11px] leading-relaxed" style={mal ? { background: C.warnSoft, color: C.warn } : { background: C.surfaceAlt, color: C.muted }}>
-                      {c.viejo ? "Tu backend no informa de sus revisiones automáticas. Redespliégalo en Cloudflare para verlas aquí."
+                      {c.viejo ? "Tu servidor no informa de sus revisiones automáticas. Redespliégalo en Cloudflare para verlas aquí."
                         : !c.at ? "El servidor aún no ha hecho ninguna revisión automática. La primera llegará en menos de 8 horas."
                         : <>Servidor: última revisión el {fmtCuando(c.at)}{c.origen === "manual" ? " (forzada)" : ""} · {nfNum.format(c.nuevos || 0)} {c.nuevos === 1 ? "movimiento nuevo" : "movimientos nuevos"}.
                           {viejo && " Lleva más de 9 horas sin revisar: comprueba en Cloudflare que el disparador programado sigue activo."}
@@ -368,7 +368,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
             {bank.msg && <p className={`text-xs ${bank.msg.kind === "ok" ? "text-emerald-700" : bank.msg.kind === "err" ? "text-rose-700" : "text-slate-500"}`}>{bank.msg.text}</p>}
 
             <div>
-              <Btn size="sm" onClick={bank.onDiagnose} disabled={bank.busy}>Probar backend</Btn>
+              <Btn size="sm" onClick={bank.onDiagnose} disabled={bank.busy}>Probar servidor</Btn>
               <span className="ml-2 text-[11px] text-slate-400">Pregunta al Worker y enseña su respuesta literal.</span>
               {bank.diag && (
                 <pre className="mt-1.5 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg border p-2 text-[10px] leading-relaxed text-slate-600" style={{ borderColor: C.line, background: C.surfaceAlt }}>{bank.diag.join("\n")}</pre>

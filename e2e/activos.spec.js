@@ -3,7 +3,6 @@ import { test, expect } from "@playwright/test";
 test("Activos: seleccionar varios suma sus importes", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
-  await page.getByRole("button", { name: "Importar", exact: true }).click();
   const secciones = page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true });
   await secciones.getByRole("button", { name: /Activos/ }).click();
   // Atajo «Vehículos»: selecciona el coche y enseña el subtotal.
@@ -22,7 +21,6 @@ test("Activos: seleccionar varios suma sus importes", async ({ page }) => {
 test("Activos: el detalle de ingresos/gastos no desplaza la página de lado", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
-  await page.getByRole("button", { name: "Importar", exact: true }).click();
   await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
   await page.locator("table tbody button", { hasText: "€" }).nth(0).click();
   const panel = page.getByRole("dialog", { name: /Movimientos de/ });
@@ -41,7 +39,6 @@ test("Activos: el detalle de ingresos/gastos no desplaza la página de lado", as
 test("dividir un movimiento entre dos categorías", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
-  await page.getByRole("button", { name: "Importar", exact: true }).click();
   await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
   await page.locator("table tbody button", { hasText: "€" }).nth(0).click();
   const panel = page.getByRole("dialog", { name: /Movimientos de/ });
