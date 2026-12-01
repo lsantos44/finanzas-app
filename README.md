@@ -20,6 +20,14 @@ email (o guárdalo en tus notas). Abrirlo en cualquier móvil u ordenador es ent
 datos y tus bancos y la sincronización queda activada. También puedes pegarlo en *Entrar*, y si
 el gestor de contraseñas guarda el acceso, en un navegador nuevo te ofrece entrar con un toque.
 
+**Otra persona de casa** (tu pareja, por ejemplo) puede usar la app sin montar nada: en Ajustes →
+Tus datos y sincronización → *Personas de casa*, escribe su nombre y mándale la invitación. Tendrá
+su propio espacio en tu servidor, con su copia **cifrada en su móvil** (AES-GCM, con una llave que
+no sale de sus dispositivos): tú no puedes leer sus datos ni ella los tuyos. La invitación vale una
+vez. Su enlace personal de acceso lleva también su llave: si lo pierde junto con todos sus
+dispositivos, su copia del servidor no se puede leer (sus bancos se pueden volver a conectar, pero
+sus reglas y clasificaciones se pierden). Quitarla desde Ajustes borra todo lo suyo del servidor.
+
 ## Inversiones
 
 La pestaña **Inversiones** valora tus acciones y fondos con precios que tu servidor actualiza solo

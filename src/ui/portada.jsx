@@ -242,7 +242,7 @@ function VueltaOtroNavegador({ url, onClose }) {
 }
 
 // En Ajustes, para el navegador donde ya está todo configurado.
-function AccesoOtroNavegador({ workerUrl, token }) {
+function AccesoOtroNavegador({ workerUrl, token, conLlave }) {
   // En estado, no leído en cada render: si no, el aviso seguía en amarillo después de copiarlo.
   const [guardado, setGuardado] = useState(accesoGuardado);
   useEffect(() => {
@@ -258,6 +258,7 @@ function AccesoOtroNavegador({ workerUrl, token }) {
         ? <p className="mt-1 rounded-lg px-2 py-1.5 text-[11px] font-medium" style={{ background: "#dcfce7", color: "#15803d" }}>✓ Copiado o enviado el {fmtCuando(guardado)}. Para usarlo en otro navegador, pégalo allí en «Entrar».</p>
         : <p className="mt-1 rounded-lg px-2 py-1.5 text-[11px] font-medium" style={{ background: C.warnSoft, color: C.warn }}>Aún no te lo has guardado. Hazlo ahora: si pierdes este dispositivo, es lo que te deja volver a entrar.</p>}
       <p className="mt-1 text-xs text-slate-500">Mándate tu enlace de acceso una vez. Desde cualquier móvil, ordenador o navegador, abrirlo y escribir tu clave es entrar: llegan tus datos y tus bancos.</p>
+      {conLlave && <p className="mt-1 text-xs text-slate-500"><strong>Tu copia está cifrada</strong> y este enlace lleva también tu llave. Si pierdes este móvil sin habértelo mandado, tus datos del servidor no se pueden recuperar.</p>}
       <div className="mt-2"><CompartirAcceso workerUrl={workerUrl} token={token} /></div>
       <p className="mt-2 rounded-lg px-2 py-1.5 text-[11px] leading-relaxed" style={{ background: C.warnSoft, color: C.warn }}>
         El enlace va cifrado con tu clave: sin ella no sirve. Si te mandaste uno antes de este cambio, ese no lleva clave: cambia el token del Worker para invalidarlo y mándate uno nuevo.
