@@ -3670,6 +3670,9 @@ const RASGOS_BACKEND = {
   "permiso-180-dias": "permiso del banco de hasta 180 días (la mitad de reconexiones)",
   "inversiones": "precios diarios de tus acciones y fondos",
   "inversiones-intradia": "precios de tus acciones cada media hora y cotización de fondos elegida sola",
+  "miembros": "invitar a alguien de casa a su propio espacio",
+  "banco-por-persona": "que nadie más de tu servidor pueda leer tus conexiones bancarias",
+  "freno-contrasenas": "freno a quien intente adivinar tu contraseña",
 };
 
 /* Conciliación: ¿cuadran los movimientos con el saldo que da el banco tras cada uno? Día a día,

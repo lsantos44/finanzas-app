@@ -185,5 +185,12 @@ export function csvVentas(ventas, extra = []) {
   const n = (x) => (Math.round(x * 100) / 100).toFixed(2).replace(".", ",");
   const filas = [["Fecha de venta", "Producto", "ISIN", "Plataforma", "Participaciones", "Valor de transmisión (€)", "Valor de adquisición (€)", "Ganancia o pérdida (€)", "Fechas de compra", "Retención aprox. (€)", "Dónde declararla", "Aviso"]];
   for (const v of ventas) filas.push([v.fecha, v.nombre, v.isin, v.entidad, String(v.unidades).replace(".", ","), n(v.transmision), n(v.adquisicion), n(v.ganancia), [...new Set(v.compras)].join(" "), n(v.retencion || 0), v.tipo === "fondo" ? "Reembolso de fondos (suele venir en el borrador)" : esExtranjera(v.entidad, extra) ? "Transmisión de acciones negociadas: AÑADIR (no sale en el borrador)" : "Transmisión de acciones negociadas", v.diferida ? `Regla de los ${v.diferida.meses === 2 ? "2 meses" : "12 meses"}: recompra el ${v.diferida.fecha}` : ""]);
-  return filas.map((r) => r.map((c) => (/[;"\n]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : c)).join(";")).join("\n");
+  // Un nombre que empiece por = + - @ (llega del archivo del bróker) se abriría en Excel como
+  // fórmula: se neutraliza con un apóstrofo. Los importes negativos se dejan como números.
+  const celda = (v) => {
+    let t = String(v ?? "");
+    if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(,\d+)?$/.test(t)) t = "'" + t;
+    return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  return filas.map((r) => r.map(celda).join(";")).join("\n");
 }
