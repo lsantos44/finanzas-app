@@ -67,7 +67,7 @@ const CATEGORIES_GASTO = [
   "Supermercado", "Restauración", "Ocio", "Suscripciones", "Combustible",
   "Transporte", "Parking", "Taller y mantenimiento", "Seguros", "Impuestos",
   "Vivienda", "Hipoteca y préstamos", "Suministros", "Telecomunicaciones", "Hogar", "Compras",
-  "Salud", "Ropa", "Deporte", "Mascota", "Educación", "Viajes", "Regalos",
+  "Salud", "Cuidado personal", "Ropa", "Deporte", "Mascota", "Educación", "Viajes", "Regalos",
   "Donaciones", "Comisiones", "Otros",
 ];
 const CATEGORIES = [...CATEGORIES_GASTO, ...CATEGORIES_INGRESO, ...CATEGORIES_TRANSFER];
@@ -119,7 +119,7 @@ const MACROS = [
   { name: "Alimentación", emoji: "🛒", kind: "gasto", cats: ["Supermercado", "Restauración"] },
   { name: "Movilidad", emoji: "🚗", kind: "gasto", cats: ["Combustible", "Transporte", "Parking", "Taller y mantenimiento"] },
   { name: "Compras y ocio", emoji: "🛍️", kind: "gasto", cats: ["Ocio", "Suscripciones", "Compras", "Ropa", "Regalos", "Viajes"] },
-  { name: "Personal y familia", emoji: "❤️", kind: "gasto", cats: ["Salud", "Deporte", "Mascota", "Educación", "Donaciones"] },
+  { name: "Personal y familia", emoji: "❤️", kind: "gasto", cats: ["Salud", "Cuidado personal", "Deporte", "Mascota", "Educación", "Donaciones"] },
   { name: "Finanzas e impuestos", emoji: "🏦", kind: "gasto", cats: ["Seguros", "Impuestos", "Comisiones"] },
   { name: "Otros", emoji: "📦", kind: "gasto", cats: ["Otros"] },
   { name: "Ingresos", emoji: "💰", kind: "ingreso", cats: CATEGORIES_INGRESO },
@@ -402,6 +402,15 @@ const MERCHANT_RULES = [
   R("EBAY", "Compras"), R("SHEIN", "Compras"), R("TEMU", "Compras"), R("WALLAPOP", "Compras"),
   R("ZALANDO", "Compras"), R("PRIVALIA", "Compras"), R("VEEPEE", "Compras"), R("ETSY", "Compras"),
   // — Salud
+  // Cuidado personal: peluquería, barbería, estética, masajes, uñas y cosmética. Antes que las
+  // de Salud a propósito: «CLINICA ESTETICA» es estética, no médico.
+  R("PELUQUER", "Cuidado personal"), R("BARBER", "Cuidado personal"), R("ESTETICA", "Cuidado personal"),
+  R("BELLEZA", "Cuidado personal"), R("MASAJE", "Cuidado personal"), R("QUIROMASAJ", "Cuidado personal"),
+  R("MANICUR", "Cuidado personal"), R("PEDICUR", "Cuidado personal"), R("NAILS", "Cuidado personal"),
+  R("DEPILA", "Cuidado personal"), R("LLONGUERAS", "Cuidado personal"), R("MARCO ALDANY", "Cuidado personal"),
+  R("SEPHORA", "Cuidado personal"), R("DRUNI", "Cuidado personal"), R("PRIMOR", "Cuidado personal"),
+  R("PERFUMERIA", "Cuidado personal"), R("DOUGLAS", "Cuidado personal"), R("RITUALS", "Cuidado personal"),
+  R("KIKO MILANO", "Cuidado personal"), R("BODY SHOP", "Cuidado personal"),
   R("FARMACIA", "Salud"), R("PARAFARMACIA", "Salud"), R("CLINICA", "Salud"), R("DENTISTA", "Salud"),
   R("DENTAL", "Salud"), R("OPTICA", "Salud"), R("HOSPITAL", "Salud"), R("FISIOTERAPIA", "Salud"),
   R("QUIRONSALUD", "Salud"), R("QUIRON", "Salud"), R("VITHAS", "Salud"), R("PODOLOG", "Salud"),
@@ -1774,7 +1783,7 @@ function upcomingCharges(movs, recurring, receiptTrends, baseDate, horizonDays =
   };
   // 1) Recurrentes de importe estable: siguiente fecha + último importe.
   //    Solo categorías de cargo domiciliado/cuota: repostar cada mes no es un recibo.
-  const UPCOMING_CATS = new Set([...RECEIPT_CATS, "Deporte", "Salud", "Transporte", "Mascota"]);
+  const UPCOMING_CATS = new Set([...RECEIPT_CATS, "Deporte", "Salud", "Cuidado personal", "Transporte", "Mascota"]);
   for (const r of recurring) {
     if (!UPCOMING_CATS.has(r.category)) continue;
     const list = byPattern.get(r.pattern);
@@ -3371,7 +3380,8 @@ const AI_CAT_HINTS = [
   "Suministros: luz, gas y agua (Iberdrola, Endesa, Naturgy, Canal de Isabel II)",
   "Telecomunicaciones: móvil, fibra e internet (Movistar, Vodafone, Orange, Digi, MasOrange)",
   "Suscripciones: servicios digitales periódicos (Netflix, Spotify, Apple, Google, Disney+, HBO)",
-  "Salud: farmacias, clínicas, dentistas, ópticas",
+  "Salud: farmacias, clínicas, dentistas, ópticas, fisioterapia",
+  "Cuidado personal: peluquería, barbería, estética, masajes, manicura, depilación y perfumería/cosmética (Sephora, Druni, Primor)",
   "Hipoteca y préstamos: cuotas de préstamos e hipotecas",
   "Comisiones: comisiones e intereses bancarios",
 ].join("; ");

@@ -75,3 +75,26 @@ describe("vivienda: un papel, no el nombre de un piso", () => {
     expect(viviendaPorDefecto([], [])).toBe("Casa");
   });
 });
+
+describe("Cuidado personal", () => {
+  const conceptos = {
+    "PELUQUERIA MARIA LUISA": "Cuidado personal",
+    "BARBERSHOP EL TUPE": "Cuidado personal",
+    "BARBERIA CENTRO": "Cuidado personal",
+    "CENTRO DE ESTETICA LUNA": "Cuidado personal",
+    "CLINICA ESTETICA DEL SUR": "Cuidado personal",
+    "MASAJES ZEN": "Cuidado personal",
+    "QUIROMASAJE PEPE": "Cuidado personal",
+    "NAILS STUDIO": "Cuidado personal",
+    "SEPHORA SOL": "Cuidado personal",
+    "FISIOTERAPIA RIVAS": "Salud",
+    "FARMACIA LOPEZ": "Salud",
+  };
+  for (const [c, esperada] of Object.entries(conceptos)) {
+    it(`${c} → ${esperada}`, () => {
+      const m = mk(c, -25, new Date(2026, 10, 3));
+      const dec = classifyForImport([m], [], DEFAULT_RULES);
+      expect(cat(dec, m)).toBe(esperada);
+    });
+  }
+});
