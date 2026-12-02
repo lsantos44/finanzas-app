@@ -1839,6 +1839,24 @@ function AppMain() {
     };
     if (!proc && !isBizum) setRules((rs) => [nr, ...rs.filter(sobra).map(reatar).filter((x) => x && !ruleConditionsHold(x, mov.amount, mov.date)), ...rs.filter((r) => !sobra(r))]);
   };
+  /* Categoría nueva «Cuidado personal» (una vez por dispositivo): lo que sus reglas reconocen y
+     estaba en «Otros» o sin revisar pasa solo; lo que tenías en otra categoría se propone, porque
+     pudiste ponerlo tú. Si lo corregiste con una regla tuya, esa manda y no se toca. */
+  const [propuestaCuidado, setPropuestaCuidado] = useState(null); // ids a proponer
+  useEffect(() => {
+    if (!booted || !movs.length) return;
+    try { if (localStorage.getItem("finz:migr:cuidado")) return; localStorage.setItem("finz:migr:cuidado", "1"); } catch { return; }
+    const auto = new Set(), dudosos = [];
+    for (const m of movs) {
+      if (!(m.amount < 0) || m.omit || m.splits || m.category === "Cuidado personal") continue;
+      const r = matchRule(m.pattern, m.amount, rules, m.date, m.concept);
+      if (!r || r.cat !== "Cuidado personal" || r.scope !== "base") continue;
+      if (!m.category || m.category === "Otros" || m.confirmed === false) auto.add(m.id); else dudosos.push(m.id);
+    }
+    if (auto.size) setMovs((ms) => ms.map((m) => (auto.has(m.id) ? { ...m, category: "Cuidado personal" } : m)));
+    if (dudosos.length) setPropuestaCuidado(dudosos);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booted, movs.length > 0]);
   // Aplicar una propuesta de reclasificación del asistente: reclasifica los ids a la categoría.
   // Reversible (puedes volver a corregir a mano); no crea reglas para no ensuciar con lotes.
   const applyReclassify = (p) => {
@@ -2538,6 +2556,20 @@ function AppMain() {
           )}
 
           <Suspense fallback={<Cargando />}>
+          {tab === "resumen" && propuestaCuidado?.length > 0 && (() => {
+            const ej = [...new Set(movs.filter((m) => propuestaCuidado.includes(m.id)).map((m) => m.concept))].slice(0, 3);
+            return (
+              <Card className="mb-4 p-4" style={{ borderColor: C.accent }}>
+                <p className="text-sm font-semibold">Nueva categoría: Cuidado personal</p>
+                <p className="mt-1 text-xs text-slate-600">Peluquería, barbería, estética, masajes, manicura y cosmética. {propuestaCuidado.length === 1 ? "Un movimiento que tienes" : `${propuestaCuidado.length} movimientos que tienes`} en otra categoría {propuestaCuidado.length === 1 ? "parece" : "parecen"} de aquí: {ej.join(", ")}{propuestaCuidado.length > ej.length ? "…" : ""}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => { applyReclassify({ ids: propuestaCuidado, categoria: "Cuidado personal" }); setPropuestaCuidado(null); }} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ background: C.accent }}>Moverlos a Cuidado personal</button>
+                  <button type="button" onClick={() => setDrill({ type: "ids", ids: propuestaCuidado, label: "Propuestos para Cuidado personal" })} className="rounded-lg border px-3 py-1.5 text-xs font-medium" style={{ borderColor: C.line }}>Verlos</button>
+                  <button type="button" onClick={() => setPropuestaCuidado(null)} className="px-2 text-xs text-slate-500 underline">Dejarlos como están</button>
+                </div>
+              </Card>
+            );
+          })()}
           {tab === "resumen" && agg && demo && <AvisoDemo onEmpezar={async () => { if (window.confirm("Se borran los datos de ejemplo y vuelves a la pantalla de inicio para traer los tuyos. ¿Seguimos?")) await wipeAll(); }} />}
           {tab === "resumen" && agg && !demo && (
             <PuestaEnMarcha
