@@ -1,4 +1,4 @@
-import { AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, esOpenRouter, fmtCuando, fmtDate, fmtE, fmtE0, nfEUR, nfNum, openRouterSaldo, tnum } from "../core.js";
+import { gastoIAEn, AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, esOpenRouter, fmtCuando, fmtDate, fmtE, fmtE0, nfEUR, nfNum, openRouterSaldo, tnum } from "../core.js";
 import { Btn, Grupo, Modal, Seg } from "./comunes.jsx";
 import { AccesoOtroNavegador, PrimerosPasos } from "./portada.jsx";
 import { PersonasDeCasa } from "./casa.jsx";
@@ -407,6 +407,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
                 : <><p className="mt-0.5 text-slate-600">Si quien te invitó te deja usar su IA, no necesitas clave propia.</p><button type="button" onClick={usarIaCasa} className="mt-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ background: C.accent }}>Usar la IA de casa</button></>}
             </div>
           )}
+          {!ai.casa && <GastoIA ai={ai} setAi={setAi} saldoOR={orSaldo} />}
           {esOpenRouter(ai) && <SaldoOpenRouter ai={ai} onSaldo={setOrSaldo} />}
           <div className="mt-3">
             <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Proveedor</div>
@@ -867,6 +868,55 @@ const OR_REF_KEY = "finz:openrouter-saldo";
 const OR_ULTIMO_KEY = "finz:openrouter-ultimo";
 const saldoGuardado = () => { try { const v = localStorage.getItem(OR_ULTIMO_KEY); return v == null ? null : Number(v); } catch { return null; } };
 const usd = (v, dec = 2) => (v == null || !isFinite(v) ? "–" : `${v.toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec })} $`);
+/* Lo que llevas gastado en IA (todos tus dispositivos) frente a tu presupuesto anual en euros,
+   el ritmo al que vas y, si se sabe tu saldo de OpenRouter, hasta cuándo te llega. */
+const eurUsdAjustes = () => { try { const s = JSON.parse(localStorage.getItem("finz:precios:v1") || "null")?.series?.["EURUSD=X"]; const v = Array.isArray(s) && s.length ? Number(s[s.length - 1][1]) : NaN; return v > 0.5 && v < 2 ? v : 1.1; } catch { return 1.1; } };
+function GastoIA({ ai, setAi, saldoOR }) {
+  const hoy = new Date();
+  const anio = String(hoy.getFullYear()), mes = hoy.toISOString().slice(0, 7);
+  const tasa = eurUsdAjustes();
+  const eur = (usd) => (usd / tasa).toLocaleString("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: usd / tasa < 1 ? 2 : 2 });
+  const gAnio = gastoIAEn(ai.gasto, anio), gMes = gastoIAEn(ai.gasto, mes);
+  const presupuesto = Number(ai.presupuesto) > 0 ? Number(ai.presupuesto) : 15;
+  const usadoEur = gAnio / tasa;
+  // Ritmo: lo de este año repartido por los días que van (si hay al menos una semana de datos).
+  const inicio = Object.values(ai.gasto || {}).flatMap((m) => Object.keys(m)).filter((m) => m.startsWith(anio)).sort()[0];
+  const desde = inicio ? new Date(`${inicio}-01T00:00:00`) : null;
+  const dias = desde ? Math.max(7, (hoy - desde) / 864e5) : null;
+  const porDia = dias && gAnio > 0 ? gAnio / dias : null;
+  const previstoEur = porDia ? (gAnio + porDia * ((new Date(hoy.getFullYear() + 1, 0, 1) - hoy) / 864e5)) / tasa : null;
+  const diasSaldo = porDia && saldoOR != null ? saldoOR / porDia : null;
+  const bloqueado = usadoEur >= presupuesto && ai.superar !== anio;
+  const [txt, setTxt] = useState("");
+  const pct = Math.min(1, usadoEur / presupuesto);
+  return (
+    <div className="mt-2 rounded-xl border p-3" style={{ borderColor: bloqueado ? C.expense : C.line, background: C.surfaceAlt }}>
+      <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Tu gasto en IA</div>
+      <div className="mt-1 grid grid-cols-2 gap-2" style={tnum}>
+        <div><div className="text-[10px] text-slate-400">Este mes</div><div className="text-sm font-semibold">{eur(gMes)}</div></div>
+        <div><div className="text-[10px] text-slate-400">En {anio}</div><div className="text-sm font-semibold">{eur(gAnio)} <span className="text-[11px] font-normal text-slate-500">de {presupuesto.toLocaleString("es-ES")} €</span></div></div>
+      </div>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white"><div className="h-full rounded-full" style={{ width: `${Math.max(1, pct * 100)}%`, background: pct >= 1 ? C.expense : pct >= 0.8 ? C.warn : C.income }} /></div>
+      <p className="mt-1.5 text-[11px] text-slate-500" style={tnum}>
+        {previstoEur != null ? `A este ritmo, unos ${previstoEur.toLocaleString("es-ES", { maximumFractionDigits: 1 })} € en todo el año.` : "Aún no hay gasto registrado este año."}
+        {diasSaldo != null && <> Tu saldo de OpenRouter te llega para unos <strong>{diasSaldo > 730 ? "más de 2 años" : diasSaldo > 60 ? `${Math.round(diasSaldo / 30)} meses` : `${Math.round(diasSaldo)} días`}</strong>{diasSaldo < 30 ? ": conviene recargar." : "."}</>}
+      </p>
+      {bloqueado && (
+        <p className="mt-1.5 rounded-lg px-2.5 py-2 text-[11px]" style={{ background: C.expenseSoft || C.warnSoft, color: C.expense }}>
+          Has llegado a tu presupuesto: la IA está parada hasta el 1 de enero.{" "}
+          <button type="button" className="font-semibold underline" onClick={() => setAi((c) => ({ ...c, superar: anio }))}>Seguir usándola este año</button>
+        </p>
+      )}
+      <label className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-600">Presupuesto al año
+        <input inputMode="decimal" value={txt} onChange={(e) => setTxt(e.target.value)} placeholder={`${presupuesto} €`} aria-label="Presupuesto anual de IA en euros"
+          className="w-20 rounded-md border bg-white px-2 py-1 text-xs" style={{ borderColor: C.line }} />
+        <button type="button" aria-label="Guardar presupuesto" disabled={!txt.trim()} onClick={() => { const v = Number(String(txt).replace(",", ".").replace(/[^\d.]/g, "")); if (v > 0) setAi((c) => ({ ...c, presupuesto: v })); setTxt(""); }} className="rounded-lg border bg-white px-2.5 py-1 text-xs font-medium disabled:opacity-40" style={{ borderColor: C.line }}>Guardar</button>
+      </label>
+      <p className="mt-1 text-[10px] text-slate-400">Cuenta lo que OpenRouter dice que cuesta cada respuesta, en todos tus dispositivos (en euros, al cambio de hoy). Al llegar al presupuesto, la IA se para.</p>
+    </div>
+  );
+}
+
 function SaldoOpenRouter({ ai, onSaldo }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);

@@ -44,3 +44,16 @@ describe("explicar el cierre del día", () => {
     expect(r.conWeb).toBe(false);
   });
 });
+
+describe("libro de gasto de IA", async () => {
+  const { sumarGastoIA, juntarGastoIA, gastoIAEn } = await import("../src/core.js");
+  it("suma por dispositivo y mes, y al juntar copias no cuenta dos veces", () => {
+    let movil = sumarGastoIA({}, "movil", "2026-12", 0.02);
+    movil = sumarGastoIA(movil, "movil", "2026-12", 0.03);
+    const pc = sumarGastoIA({}, "pc", "2026-12", 0.01);
+    const junto = juntarGastoIA(juntarGastoIA(movil, pc), movil); // la misma copia dos veces
+    expect(gastoIAEn(junto, "2026-12")).toBeCloseTo(0.06, 6);
+    expect(gastoIAEn(junto, "2026")).toBeCloseTo(0.06, 6);
+    expect(gastoIAEn(junto, "2025")).toBe(0);
+  });
+});

@@ -64,3 +64,42 @@ test("la invitada usa la IA de casa con un botón y pregunta a través del servi
   await expect(page.getByText("Respuesta de la IA de casa")).toBeVisible();
   expect(llamadas[0].auth).toBe("Bearer token-de-la-invitada-largo-de-prueba");
 });
+
+test("si quien la invitó le deja su IA, a la invitada se le activa sola", async ({ page }) => {
+  await page.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === "/miembros/yo") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ rol: "miembro", ia: true, iaTope: 300 }) });
+    return route.fulfill({ status: 200, headers: cors, body: "{}" });
+  });
+  await page.addInitScript(([w, m]) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    localStorage.setItem("finz:bank:v1", JSON.stringify({ workerUrl: w, token: "token-de-la-invitada-largo-de-prueba", connections: [], pending: null, auto: false }));
+    localStorage.setItem("finz:llave:v1", "A".repeat(43));
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [m] }));
+  }, [WORKER, mov]);
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => { const c = JSON.parse(localStorage.getItem("finz:cfg:v1") || "{}"); return !!(c.aiOn && c.ai?.casa); })).toBe(true);
+});
+
+test("gasto de IA: se suma, se compara con el presupuesto anual y la IA se para al llegar", async ({ page }) => {
+  await page.addInitScript((m) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [m] }));
+  }, mov);
+  await page.goto("/");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("finz-ia-gasto", { detail: 2.2 })));
+  await page.getByRole("button", { name: "Ajustes y datos" }).click();
+  await page.getByRole("button", { name: /Inteligencia artificial/ }).click();
+  await expect(page.getByText("Tu gasto en IA")).toBeVisible();
+  await expect(page.getByText(/de 15 €/)).toBeVisible();
+  await page.getByLabel("Presupuesto anual de IA en euros").fill("1");
+  await page.getByRole("button", { name: "Guardar presupuesto" }).click();
+  await expect(page.getByText(/Has llegado a tu presupuesto/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:ia-limite")).bloqueado)).toBe(true);
+  await page.getByRole("button", { name: "Seguir usándola este año" }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:ia-limite")).bloqueado)).toBe(false);
+});

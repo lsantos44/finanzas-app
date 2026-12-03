@@ -150,6 +150,14 @@ export function PersonasDeCasa({ workerUrl, token }) {
 /* Abrir la invitación en el móvil de la invitada. Dos pasos: empezar (su espacio, su llave) y
    guardar su enlace personal, que es su única forma de recuperar la copia si pierde el móvil. */
 export function AceptarInvitacion({ inv, ocupado, onAceptar, onClose }) {
+  // En el iPhone, Safari y la app de la pantalla de inicio guardan los datos por separado: si
+  // acepta aquí en Safari, la app instalada empezará vacía. Mejor instalar y pegar allí el enlace.
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent || "";
+  const iphone = /iPhone|iPad|iPod/.test(ua) || (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let instalada = false;
+  try { instalada = window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true; } catch { /* sin datos */ }
+  const [copiado, setCopiado] = useState(false);
+  const copiarInv = async () => { try { await navigator.clipboard.writeText(enlaceInvitacion(inv.u, inv.t, inv.n)); setCopiado(true); } catch { /* sin permiso */ } };
   const [paso, setPaso] = useState("hola"); // hola | llave
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState(null);
@@ -186,6 +194,17 @@ export function AceptarInvitacion({ inv, ocupado, onAceptar, onClose }) {
           <li className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0" style={{ color: C.accent }} /><span>Después te guiamos: instalar la app, traer tus movimientos y conectar tu banco.</span></li>
         </ul>
         {ocupado && <p className="rounded-lg px-2.5 py-2 text-xs" style={{ background: C.warnSoft, color: C.warn }}>Este navegador ya usa Mis Finanzas con otra cuenta ({host}). Abre la invitación en el móvil de la persona invitada.</p>}
+        {iphone && !instalada && !ocupado && (
+          <div className="rounded-xl border p-3 text-xs" style={{ borderColor: C.accent, background: C.accentSoft }}>
+            <p className="font-semibold text-slate-800">¿La vas a usar como app en el iPhone? Hazlo así:</p>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-slate-600">
+              <li>Copia la invitación: <button type="button" className="font-semibold underline" onClick={copiarInv}>{copiado ? "copiada ✓" : "Copiar"}</button></li>
+              <li>Instálala: botón Compartir de Safari → «Añadir a pantalla de inicio».</li>
+              <li>Abre la app desde su icono → «Entrar» → pega la invitación.</li>
+            </ol>
+            <p className="mt-1 text-slate-500">Si empiezas aquí en Safari, la app instalada no verá estos datos (el iPhone los guarda por separado).</p>
+          </div>
+        )}
         {res && !res.ok && <p className="text-sm text-rose-700">{res.text}</p>}
       </div>
     </Modal>

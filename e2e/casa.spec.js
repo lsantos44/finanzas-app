@@ -122,3 +122,35 @@ test("una invitación ya usada lo dice claro", async ({ page }) => {
   await page.getByRole("button", { name: "Empezar" }).click();
   await expect(page.getByText(/ya se usó, ha caducado/)).toBeVisible();
 });
+
+test("una invitación nueva en el móvil de la misma invitada conserva sus datos y su llave", async ({ page }) => {
+  const s = servidor();
+  s.tokens["invitacion-m2"] = "m2";
+  const inv = Buffer.from(JSON.stringify({ v: 1, u: WORKER, t: "invitacion-m2", n: "Ana" })).toString("base64url");
+  await page.route(WORKER + "/**", s.ruta);
+  await page.addInitScript((w) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    localStorage.setItem("finz:bank:v1", JSON.stringify({ workerUrl: w, token: "token-viejo-que-ya-no-vale-1234", connections: [], pending: null, auto: true }));
+    localStorage.setItem("finz:llave:v1", "B".repeat(43));
+    localStorage.setItem("finz:sync:v1", JSON.stringify({ auto: true, version: 7 }));
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [{ id: 1, date: "2026-11-03T12:00:00.000Z", concept: "PANADERIA DE PRUEBA", pattern: "PANADERIA DE PRUEBA", amount: -4, category: "Supermercado", confirmed: true }] }));
+  }, WORKER);
+  await page.goto("/#invitacion=" + inv);
+  await page.getByRole("button", { name: "Empezar" }).click();
+  await expect(page.getByRole("heading", { name: "Guarda tu llave" })).toBeVisible();
+  await expect.poll(() => s.subidas.length).toBeGreaterThan(0);
+  expect(s.subidas.at(-1).quien).toBe("m2");
+  expect(await page.evaluate(() => localStorage.getItem("finz:llave:v1"))).toBe("B".repeat(43));
+});
+
+test("en la app instalada, pegar la invitación en «Entrar» la abre", async ({ page }) => {
+  const s = servidor();
+  s.tokens["invitacion-m3"] = "m3";
+  const enlace = "https://misfinanzas.cc/#invitacion=" + Buffer.from(JSON.stringify({ v: 1, u: WORKER, t: "invitacion-m3", n: "Ana" })).toString("base64url");
+  await page.route(WORKER + "/**", s.ruta);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Entrar con mi cuenta/ }).click();
+  await page.getByLabel(/Enlace de acceso o dirección/).fill(enlace);
+  await expect(page.getByRole("dialog", { name: "Te han invitado a Mis Finanzas" })).toBeVisible();
+});
