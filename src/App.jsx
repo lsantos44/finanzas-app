@@ -4,7 +4,7 @@ import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, M
 import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
-import { aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
+import { IA_LIMITE_KEY, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { FiltersBar } from "./ui/filtros.jsx";
 import { ErrorBoundary } from "./ui/error-boundary.jsx";
@@ -48,6 +48,8 @@ const BancoConectado = perezoso(() => import("./ui/conectar-banco.jsx"), "BancoC
 const PatrimonioCard = perezoso(() => import("./ui/patrimonio.jsx"), "PatrimonioCard");
 const LineaCierre = perezoso(() => import("./ui/cierre-resumen.jsx"), "LineaCierre");
 const INV_VACIO = { posiciones: [], aportacion: null };
+// Dólares por euro, del último cambio que guardó la pestaña Inversiones; si no lo hay, uno aproximado.
+const eurUsd = () => { try { const s = JSON.parse(localStorage.getItem("finz:precios:v1") || "null")?.series?.["EURUSD=X"]; const v = Array.isArray(s) && s.length ? Number(s[s.length - 1][1]) : NaN; return v > 0.5 && v < 2 ? v : 1.1; } catch { return 1.1; } };
 const ActivosTab = perezoso(() => import("./pestanas/activos.jsx"), "ActivosTab");
 const InversionesTab = perezoso(() => import("./pestanas/inversiones.jsx"), "InversionesTab");
 const GruposTab = perezoso(() => import("./pestanas/activos.jsx"), "GruposTab");
@@ -862,7 +864,10 @@ function AppMain() {
   }, [booted]);
   const aceptarInvitacion = useCallback(async (inv) => {
     const prev = loadBank();
-    if (prev.workerUrl && prev.token) return { ok: false, text: "Este navegador ya usa Mis Finanzas con otra cuenta." };
+    // Una invitación nueva en el dispositivo de la misma invitada (mismo servidor, ya con su llave):
+    // se cambia de espacio y se conserva todo lo de aquí (movimientos, clasificación y llave).
+    const mismaInvitada = prev.workerUrl === inv.u && !!leerLlave();
+    if (prev.workerUrl && prev.token && !mismaInvitada) return { ok: false, text: "Este navegador ya usa Mis Finanzas con otra cuenta." };
     let token;
     try {
       // Lo primero, cambiar la contraseña de la invitación por una que solo conoce este móvil.
@@ -876,7 +881,10 @@ function AppMain() {
     setBankCfg(loadBank());
     if (!leerLlave()) guardarLlave(nuevaLlave());
     syncBootRef.current = true;
-    persistSync({ auto: true });
+    // Espacio nuevo en el servidor: empieza en la versión 0 (si venía de otra invitación, su
+    // versión era la del espacio anterior y el servidor la rechazaría como conflicto).
+    persistSync({ auto: true, version: 0, firma: null, pendiente: Date.now() });
+    try { localStorage.removeItem("finz:ia-casa-comprobada"); } catch { /* sigue */ }
     const p = await syncPush({ silent: true });
     const credencial = juntarCredencial(token, leerLlave());
     recordarAcceso(inv.u, credencial);
@@ -1839,6 +1847,43 @@ function AppMain() {
     };
     if (!proc && !isBizum) setRules((rs) => [nr, ...rs.filter(sobra).map(reatar).filter((x) => x && !ruleConditionsHold(x, mov.amount, mov.date)), ...rs.filter((r) => !sobra(r))]);
   };
+  /* Gasto de IA: cada respuesta de OpenRouter dice lo que costó (core.js avisa con un evento).
+     Se suma por dispositivo y mes dentro de la configuración de IA, que viaja con tus datos: así
+     el total es el de todos tus dispositivos. Con el presupuesto anual se decide si la IA para. */
+  useEffect(() => {
+    const h = (e) => {
+      const coste = Number(e.detail);
+      if (!(coste > 0)) return;
+      const mes = new Date().toISOString().slice(0, 7);
+      setAi((c) => ({ ...c, gasto: sumarGastoIA(c.gasto, DISPOSITIVO.id || "este", mes, coste) }));
+    };
+    window.addEventListener("finz-ia-gasto", h);
+    return () => window.removeEventListener("finz-ia-gasto", h);
+  }, []);
+  useEffect(() => {
+    const anio = String(new Date().getFullYear());
+    const tasa = eurUsd();
+    const gastadoEur = gastoIAEn(ai?.gasto, anio) / tasa;
+    const presupuesto = Number(ai?.presupuesto) > 0 ? Number(ai.presupuesto) : 15;
+    // La IA de casa la controla quien te invitó (con su tope); aquí no se para.
+    const bloqueado = !ai?.casa && gastadoEur >= presupuesto && ai?.superar !== anio;
+    try { localStorage.setItem(IA_LIMITE_KEY, JSON.stringify({ bloqueado, gastadoEur, presupuesto })); } catch { /* sin almacenamiento */ }
+  }, [ai]);
+  // Persona invitada: si quien la invitó le deja su IA, se activa sola (una vez; luego decide ella).
+  useEffect(() => {
+    if (!booted || !leerLlave() || ai?.casa || !bankBase()) return;
+    try { if (localStorage.getItem("finz:ia-casa-comprobada")) return; } catch { return; }
+    let vivo = true;
+    bankFetch("/miembros/yo", 15000).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!vivo || !d || d.rol !== "miembro") return;
+      try { localStorage.setItem("finz:ia-casa-comprobada", "1"); } catch { /* sigue */ }
+      const tieneOtra = aiOn && ai?.provider !== "claude" && (ai?.apiKey || "").length > 0;
+      if (d.ia && !tieneOtra) { setAi((c) => ({ ...c, provider: "openai_compat", casa: true, baseUrl: "", apiKey: "", model: c.model && c.casa ? c.model : "google/gemini-2.5-flash" })); setAiOn(true); }
+    }).catch(() => {});
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booted, bankCfg.token]);
+
   /* Categoría nueva «Cuidado personal» (una vez por dispositivo): lo que sus reglas reconocen y
      estaba en «Otros» o sin revisar pasa solo; lo que tenías en otra categoría se propone, porque
      pudiste ponerlo tú. Si lo corregiste con una regla tuya, esa manda y no se toca. */
@@ -2688,7 +2733,8 @@ function AppMain() {
         onClose={() => setConectado(null)} />}
       {datosActivo && <ConfirmarDatosActivo datos={datosActivo} assets={assets} onAplicar={aplicarDatosActivo} onClose={() => setDatosActivo(null)} />}
       {invitacion && <AceptarInvitacion inv={invitacion} ocupado={bankCfg.workerUrl && bankCfg.token && !leerLlave() ? bankCfg.workerUrl : null} onAceptar={aceptarInvitacion} onClose={() => setInvitacion(null)} />}
-      {entrarOpen && <EntrarModal inicial={entrarOpen.inicial} auto={entrarOpen.auto} onEntrar={entrar} onClose={() => setEntrarOpen(null)} />}
+      {entrarOpen && <EntrarModal inicial={entrarOpen.inicial} auto={entrarOpen.auto} onEntrar={entrar} onClose={() => setEntrarOpen(null)}
+        onInvitacion={(inv) => { setEntrarOpen(null); setInvitacion(inv); }} />}
       {asistenteOpen && (
         <AsistenteConexion
           workerUrl={bankCfg.workerUrl || ""} token={bankCfg.token || ""}

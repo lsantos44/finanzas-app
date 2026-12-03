@@ -1,4 +1,5 @@
 import { AvisoInstalar } from "./puesta-en-marcha.jsx";
+import { parseInvitacion } from "../enlaces.js";
 import { ACCESS_MIN, C, DEPLOY_URL, GUIA_URL, IMPORT_CURRENCIES, abrirAcceso, accesoGuardado, fmtCuando, fmtDate, fmtE, leerAccesoGuardado, makeAccessLink, marcarAccesoGuardado, nfNum, parseAccessLink, recordarAcceso, tnum } from "../core.js";
 import { Btn, Card, Modal, Spinner } from "./comunes.jsx";
 import { AlertTriangle, Check, ChevronRight, FileText, Info, Landmark, RefreshCw, Sparkles, Upload, Wallet, X } from "lucide-react";
@@ -123,7 +124,7 @@ function CompartirAcceso({ workerUrl, token, compacto }) {
 // Entrar desde otro navegador o dispositivo. Tres formas, de más a menos cómoda: abrir el enlace
 // personal (llega aquí ya relleno), dejar que el gestor de contraseñas rellene, o pegar el
 // enlace / escribir los datos. Es un formulario de login de verdad para que el gestor lo vea.
-function EntrarModal({ inicial, auto, onEntrar, onClose }) {
+function EntrarModal({ inicial, auto, onEntrar, onClose, onInvitacion }) {
   const [url, setUrl] = useState(inicial?.u || "");
   const [tok, setTok] = useState(inicial?.t || "");
   const [cif, setCif] = useState(inicial?.cif || null); // enlace cifrado: falta la clave
@@ -154,6 +155,9 @@ function EntrarModal({ inicial, auto, onEntrar, onClose }) {
   useEffect(() => { if (auto && inicial && !inicial.cif && !autoRef.current) { autoRef.current = true; ir(inicial.u, inicial.t); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Pegar el enlace en el primer campo vale igual que abrirlo.
   const onUrl = (v) => {
+    // Una invitación pegada aquí (lo normal en el iPhone, donde la app instalada no abre enlaces).
+    const inv = onInvitacion && parseInvitacion(v);
+    if (inv) { onInvitacion(inv); return; }
     const p = parseAccessLink(v);
     if (!p) { setUrl(v); setCif(null); return; }
     setUrl(p.u); setCif(p.cif || null); setTok(p.t || "");

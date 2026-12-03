@@ -850,13 +850,13 @@ function applyCfg(raw, setters) {
   // conserva la clave que ya hubiera aquí, pero solo para el MISMO servicio: mandarla a otra
   // dirección sería entregársela a un tercero.
   const keepKey = (inc, prev) => inc.apiKey || (prev && prev.baseUrl === inc.baseUrl && prev.provider === inc.provider ? prev.apiKey : "") || "";
-  if (c.ai && typeof c.ai === "object" && typeof c.ai.provider === "string") setters.setAi?.((prev) => ({ ...DEFAULT_AI_CFG, ...c.ai, apiKey: keepKey(c.ai, prev) }));
+  if (c.ai && typeof c.ai === "object" && typeof c.ai.provider === "string") setters.setAi?.((prev) => ({ ...DEFAULT_AI_CFG, ...c.ai, apiKey: keepKey(c.ai, prev), gasto: juntarGastoIA(prev?.gasto, c.ai.gasto) }));
   if (Array.isArray(c.aiProfiles)) setters.setAiProfiles?.((prev) => c.aiProfiles.map((p) => ({ ...p, apiKey: keepKey(p, (prev || []).find((q) => q.id === p.id)) })));
   if (typeof c.aiDetail === "boolean") setters.setAiDetail?.(c.aiDetail);
   if (c.ruleStats && typeof c.ruleStats === "object") setters.setRuleStats?.(c.ruleStats);
   if (typeof c.materialidad === "number") setters.setMaterialidad?.(c.materialidad);
   if (c.assetMem && typeof c.assetMem === "object") setters.setAssetMem?.(c.assetMem);
-  if (c.inversiones && typeof c.inversiones === "object" && Array.isArray(c.inversiones.posiciones)) setters.setInversiones?.({ posiciones: c.inversiones.posiciones, aportacion: c.inversiones.aportacion || null, ...(Array.isArray(c.inversiones.extranjeras) && c.inversiones.extranjeras.length ? { extranjeras: c.inversiones.extranjeras.map(String) } : {}) });
+  if (c.inversiones && typeof c.inversiones === "object" && Array.isArray(c.inversiones.posiciones)) setters.setInversiones?.({ posiciones: c.inversiones.posiciones, aportacion: c.inversiones.aportacion || null, ...(Array.isArray(c.inversiones.extranjeras) && c.inversiones.extranjeras.length ? { extranjeras: c.inversiones.extranjeras.map(String) } : {}), ...(c.inversiones.cierreIA && typeof c.inversiones.cierreIA.texto === "string" ? { cierreIA: { sesion: String(c.inversiones.cierreIA.sesion || ""), texto: c.inversiones.cierreIA.texto.slice(0, 4000), conWeb: c.inversiones.cierreIA.conWeb !== false } } : {}) });
 }
 
 // Config de la conexión bancaria (URL del Worker, banco, país, cuenta, sesión, token). Se
@@ -3166,8 +3166,37 @@ async function anthropicRequest(body, model = AI_MODEL.chat) {
   return res.json();
 }
 
+/* Gasto de IA. Cada respuesta de OpenRouter (directa o a través de tu servidor) trae lo que ha
+   costado; la app lo va sumando (evento «finz-ia-gasto») y, si llegas a tu presupuesto anual,
+   para la IA hasta que lo subas o empiece otro año («finz:ia-limite», lo escribe la app). */
+const IA_LIMITE_KEY = "finz:ia-limite";
+function iaBloqueada() {
+  try { const l = JSON.parse(localStorage.getItem(IA_LIMITE_KEY) || "null"); return !!(l && l.bloqueado); } catch { return false; }
+}
+// Libro de gasto: { dispositivo: { "AAAA-MM": dólares } }. Cada dispositivo suma lo suyo y, al
+// juntar copias, por cada mes se queda el mayor (solo crece): no se pierde ni se cuenta dos veces.
+function sumarGastoIA(libro, dispositivo, mes, coste) {
+  const l = { ...(libro || {}) };
+  const d = { ...(l[dispositivo] || {}) };
+  d[mes] = Math.round(((d[mes] || 0) + coste) * 1e6) / 1e6;
+  for (const m of Object.keys(d)) if (m < String(Number(mes.slice(0, 4)) - 2) + mes.slice(4)) delete d[m];
+  l[dispositivo] = d;
+  return l;
+}
+function juntarGastoIA(a, b) {
+  const out = {};
+  for (const lib of [a || {}, b || {}]) for (const [dev, meses] of Object.entries(lib)) {
+    if (!meses || typeof meses !== "object") continue;
+    out[dev] = { ...(out[dev] || {}) };
+    for (const [m, v] of Object.entries(meses)) if (typeof v === "number" && isFinite(v)) out[dev][m] = Math.max(out[dev][m] || 0, v);
+  }
+  return out;
+}
+const gastoIAEn = (libro, prefijo) => Object.values(libro || {}).reduce((t, meses) => t + Object.entries(meses || {}).reduce((x, [m, v]) => x + (m.startsWith(prefijo) ? v : 0), 0), 0);
+
 // Petición cruda a un endpoint compatible OpenAI (elección del usuario).
 async function openaiRequest(cfg, body) {
+  if (iaBloqueada()) throw new Error("Has llegado a tu presupuesto anual de IA. Puedes subirlo en Ajustes → Inteligencia artificial.");
   // «La IA de casa»: la del servidor de quien te invitó, con tu propia contraseña del servidor
   // (se lee de la conexión, así funciona en todos tus dispositivos sin copiar claves).
   const casa = cfg.casa ? loadBank() : null;
@@ -3179,12 +3208,17 @@ async function openaiRequest(cfg, body) {
   // Anthropic bloquea las llamadas directas desde el navegador salvo con esta cabecera
   // explícita (endpoint compatible OpenAI). Así se puede usar una clave sk-ant- propia.
   if (/api\.anthropic\.com/i.test(base)) headers["anthropic-dangerous-direct-browser-access"] = "true";
-  const res = await fetch(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify({ model: cfg.model || "", ...body }) });
+  // OpenRouter dice lo que cuesta cada respuesta si se le pide (a través de tu servidor ya va pedido).
+  const conCoste = esOpenRouter(cfg) ? { usage: { ...(body.usage || {}), include: true } } : {};
+  const res = await fetch(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify({ model: cfg.model || "", ...body, ...conCoste }) });
   if (!res.ok) {
     let extra = ""; try { extra = (await res.json())?.error?.message || ""; } catch { /* sin detalle */ }
     throw new Error(`Error ${res.status} del proveedor de IA${extra ? ": " + extra.slice(0, 160) : ""}`);
   }
-  return res.json();
+  const data = await res.json();
+  const coste = data?.usage?.cost;
+  if (typeof coste === "number" && coste > 0 && typeof window !== "undefined") { try { window.dispatchEvent(new CustomEvent("finz-ia-gasto", { detail: coste })); } catch { /* sin eventos */ } }
+  return data;
 }
 
 // Texto simple (categorización, sugerencias). webTools solo con Claude.
@@ -3928,6 +3962,10 @@ export {
   esOpenRouter,
   openRouterSaldo,
   aiExplicarInversiones,
+  IA_LIMITE_KEY,
+  sumarGastoIA,
+  juntarGastoIA,
+  gastoIAEn,
   aiText,
   ambKey,
   ambiguousPatterns,

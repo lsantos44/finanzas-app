@@ -17,11 +17,15 @@ const eur = (v) => `${v > 0.5 ? "+" : v < -0.5 ? "−" : ""}${fmtE0(Math.abs(v))
 const color = (v) => (v == null || Math.abs(v) < 0.5 ? C.muted : v > 0 ? C.income : C.expense);
 const dia = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 
-export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
+/* La explicación se guarda con tus datos (`guardada` / `onGuardar`, dentro de tus inversiones), que
+   viajan a tu servidor: se pide UNA vez y la ven todos tus dispositivos. Antes de pedirla se
+   espera un poco, para que llegue la copia del servidor si otro dispositivo ya la pidió. */
+export function CierreDia({ a, datos, ai, aiOn, onAbrir, guardada, onGuardar }) {
   const [, setTic] = useState(0);
   useEffect(() => { const t = setInterval(() => setTic((x) => x + 1), 5 * 60000); return () => clearInterval(t); }, []);
   const c = useMemo(() => cierreDelDia(a, datos), [a, datos, Math.floor(Date.now() / 300000)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [ia, setIa] = useState(leerIA);
+  const [iaLocal, setIa] = useState(leerIA);
+  const ia = guardada && (!iaLocal || guardada.sesion >= iaLocal.sesion) ? guardada : iaLocal;
   // Plegable: plegado se ve una línea con el total; se recuerda cómo lo dejaste.
   const [abierto, setAbierto] = useState(() => { try { return localStorage.getItem(ABIERTO_KEY) === "1"; } catch { return false; } });
   const alternar = () => setAbierto((x) => { try { localStorage.setItem(ABIERTO_KEY, x ? "0" : "1"); } catch { /* sigue */ } return !x; });
@@ -34,10 +38,13 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
     let intentado = null;
     try { intentado = sessionStorage.getItem(IA_KEY); } catch { /* sin almacenamiento */ }
     if (intentado === c.sesion) return;
-    try { sessionStorage.setItem(IA_KEY, c.sesion); } catch { /* sigue */ }
-    pedir();
+    const t = setTimeout(() => {
+      try { sessionStorage.setItem(IA_KEY, c.sesion); } catch { /* sigue */ }
+      pedir();
+    }, 6000);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c?.sesion, c?.notable, c?.enCurso, aiOn]);
+  }, [c?.sesion, c?.notable, c?.enCurso, aiOn, iaHoy?.sesion]);
   const pedir = async () => {
     setPidiendo(true);
     try {
@@ -45,6 +52,7 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
       const v = { sesion: c.sesion, texto: r.texto, conWeb: r.conWeb };
       try { localStorage.setItem(IA_KEY, JSON.stringify(v)); } catch { /* sin espacio */ }
       setIa(v);
+      onGuardar?.(v);
     } catch (e) { setIa({ sesion: c.sesion, error: e.message }); }
     finally { setPidiendo(false); }
   };

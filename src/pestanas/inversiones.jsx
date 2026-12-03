@@ -702,7 +702,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
           )}
           <Seg ariaLabel="Sección" value={seccion} onChange={setSeccion} options={[{ v: "cartera", l: "Tu cartera" }, { v: "renta", l: "Impuestos (Renta)" }]} />
           {seccion === "renta" ? <Renta inv={inv} filas={a.filas} datos={datosA} onImportar={() => setSubiendo(true)} onExtranjeras={(l) => setInversiones((x) => ({ ...x, extranjeras: l }))} /> : (<>
-          <CierreDia a={a} datos={datosA} ai={ai} aiOn={aiOn} onAbrir={setAbierta} />
+          <CierreDia a={a} datos={datosA} ai={ai} aiOn={aiOn} onAbrir={setAbierta} guardada={inv.cierreIA || null} onGuardar={(v) => setInversiones((x) => ({ ...x, cierreIA: v }))} />
           {/* Filtro: plataforma y producto. Todo lo de debajo se refiere a lo elegido. */}
           <div className="grid grid-cols-2 gap-2">
             <select aria-label="Plataforma" value={nivel.e || ""} onChange={(e) => setNivel({ e: e.target.value || null, id: null })}
