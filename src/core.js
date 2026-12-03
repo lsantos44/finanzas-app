@@ -3141,7 +3141,9 @@ const aiProviderLabel = (cfg) =>
 // OpenRouter por la dirección configurada (también escrita sin «https://» o con espacios).
 const hostDe = (u) => { const t = String(u || "").trim(); try { return new URL(/^[a-z]+:\/\//i.test(t) ? t : "https://" + t).host; } catch { return ""; } };
 const esOpenRouter = (cfg) => !!cfg && cfg.provider !== "claude" && /(^|\.)openrouter\.ai$/i.test(hostDe(cfg.baseUrl));
-const aiSupportsWeb = (cfg) => !cfg || cfg.provider === "claude" || esOpenRouter(cfg);
+// También a través de tu servidor (o la IA de casa): reenvía a OpenRouter tal cual.
+const viaServidor = (cfg) => !!cfg && cfg.provider !== "claude" && (!!cfg.casa || (!!hostDe(cfg.baseUrl) && hostDe(cfg.baseUrl) === hostDe(loadBank().workerUrl)));
+const aiSupportsWeb = (cfg) => !cfg || cfg.provider === "claude" || esOpenRouter(cfg) || viaServidor(cfg);
 const OR_WEB_RESULTADOS = 3;    // resultados por consulta en OpenRouter (cada uno se cobra)
 const OR_WEB_USD = 0.004;       // OpenRouter: unos $4 por cada 1.000 resultados
 
@@ -3203,7 +3205,9 @@ async function aiText(aiCfg, { system, user, maxTokens = 1500, webTools = null, 
     return { text: chosen.map((b) => b.text).join("\n").trim(), stop: data.stop_reason, usage: data.usage };
   }
   const data = await openaiRequest(aiCfg, { max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }], ...(extra || {}) });
-  return { text: (data.choices?.[0]?.message?.content || "").trim(), stop: data.choices?.[0]?.finish_reason, usage: null };
+  const msg = data.choices?.[0]?.message;
+  const citas = Array.isArray(msg?.annotations) ? msg.annotations.filter((a) => a?.type === "url_citation").length : null;
+  return { text: (msg?.content || "").trim(), stop: data.choices?.[0]?.finish_reason, usage: null, citas };
 }
 
 /* Leer posiciones de inversión de capturas de la app de un banco o bróker (visión). Devuelve
@@ -3241,14 +3245,16 @@ async function aiLeerCapturas(aiCfg, imagenes, nota = "") {
 /* «¿Por qué se ha movido?»: la IA busca en la web las noticias que explican lo que han hecho tus
    productos en un periodo. Solo se le envían nombres, identificadores y porcentajes; nunca
    cuánto tienes ni cuánto ganas. Devuelve texto breve con viñetas (markdown sencillo). */
-const EXPLICAR_INV_PROMPT = [
+const EXPLICAR_INV_BASE = [
   "Eres un analista que explica a un inversor particular, en español claro y sin jerga, por qué se han movido sus inversiones.",
-  "Recibes un periodo y una lista de productos (acciones o fondos) con su variación de precio en ese periodo.",
-  "Busca en la web las noticias o hechos de ESE periodo que lo expliquen (resultados, guías, contratos, tipos de interés, sector, mercado en general).",
+  "Recibes una sesión de bolsa (un día, con su fecha completa) o un periodo, y una lista de productos (acciones o fondos) con su variación de precio. En un día, la variación es frente al cierre anterior de cada producto; los fondos publican su valor con 1–2 días de retraso, así que su fecha puede ser anterior y viene indicada.",
   "Responde con: una frase de contexto de mercado y luego una viñeta por producto (\"- **Nombre** (+x %): motivo concreto\"), máximo 2 frases cada una.",
-  "Si no encuentras un motivo claro, dilo (\"sin noticias concretas; se movió con el sector/mercado\"). No inventes cifras ni des recomendaciones de compra o venta.",
-  "Máximo 180 palabras. Sin introducciones ni despedidas.",
+  "Las fechas que recibes son correctas y completas: no las cuestiones ni hagas preguntas ni pidas confirmación. Responde siempre con ese formato.",
+  "No inventes cifras ni noticias, ni des recomendaciones de compra o venta. Máximo 180 palabras. Sin introducciones ni despedidas.",
 ].join(" ");
+const EXPLICAR_INV_WEB = " Junto a la pregunta te llegan resultados de una búsqueda web: úsalos para dar el motivo concreto de cada producto (resultados, guías, contratos, tipos de interés, sector, mercado). Si para un producto no hay nada claro, di «sin noticias concretas; se movió con el sector/mercado». No digas que no puedes buscar en la web.";
+const EXPLICAR_INV_SIN_WEB = " Este proveedor no tiene búsqueda web: empieza la frase de contexto con «Sin búsqueda web:» y explica cada movimiento con lo que sabes del sector y del mercado, sin inventar noticias concretas. No lo repitas en cada viñeta.";
+const fechaLargaIA = (iso) => { const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return isNaN(d) ? String(iso) : d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
 
 /* Saldo y gasto de OpenRouter con la clave que ya usas. El saldo del monedero (/credits) solo lo da
    con una clave de administración; con una normal se lee lo gastado con esa clave (/key: total,
@@ -3277,16 +3283,22 @@ async function openRouterSaldo(cfg) {
   return out;
 }
 
+/* `desde` y `hasta`: fechas ISO (AAAA-MM-DD). Si son la misma, es una sesión de un día. Cada
+   producto puede traer su `fecha` (la de su último precio): los fondos van con retraso. */
 async function aiExplicarInversiones(aiCfg, { desde, hasta, items }) {
   if (!items?.length) throw new Error("No hay productos que explicar.");
-  const lista = items.slice(0, 8).map((x) => `- ${x.nombre}${x.ticker ? ` [${x.ticker}]` : ""}${x.isin ? ` (ISIN ${x.isin})` : ""}, ${x.tipo === "accion" ? "acción" : "fondo"}: ${x.pct > 0 ? "+" : ""}${(x.pct * 100).toFixed(1).replace(".", ",")} %`).join("\n");
-  const user = `Periodo: del ${desde} al ${hasta}.\nProductos:\n${lista}`;
+  const dia = desde === hasta;
+  const lista = items.slice(0, 8).map((x) => `- ${x.nombre}${x.ticker ? ` [${x.ticker}]` : ""}${x.isin ? ` (ISIN ${x.isin})` : ""}, ${x.tipo === "accion" ? "acción" : "fondo"}: ${x.pct > 0 ? "+" : ""}${(x.pct * 100).toFixed(1).replace(".", ",")} %${dia && x.fecha && x.fecha !== desde ? ` (valor publicado del ${fechaLargaIA(x.fecha)})` : ""}`).join("\n");
+  const cuando = dia ? `Sesión de bolsa del ${fechaLargaIA(desde)} (variación frente al cierre anterior de cada producto).` : `Periodo: del ${fechaLargaIA(desde)} al ${fechaLargaIA(hasta)}.`;
+  // La búsqueda web de OpenRouter busca con este texto: nombres, tickers y fecha completa.
+  const user = `${cuando}\nProductos:\n${lista}\n\nNoticias de bolsa de ${dia ? fechaLargaIA(desde) : `${fechaLargaIA(desde)} a ${fechaLargaIA(hasta)}`} sobre: ${items.slice(0, 8).map((x) => x.ticker || x.nombre).join(", ")}.`;
   const web = aiSupportsWeb(aiCfg);
   const webTools = web && (!aiCfg || aiCfg.provider === "claude") ? [{ type: "web_search_20250305", name: "web_search", max_uses: 4 }] : null;
-  const extra = web && esOpenRouter(aiCfg) ? { plugins: [{ id: "web", max_results: 5 }] } : null;
-  const { text } = await aiText(aiCfg, { system: EXPLICAR_INV_PROMPT, user, maxTokens: 2500, webTools, model: AI_MODEL.chat, extra });
+  const extra = web && aiCfg && aiCfg.provider !== "claude" ? { plugins: [{ id: "web", max_results: 5 }] } : null;
+  const { text, citas } = await aiText(aiCfg, { system: EXPLICAR_INV_BASE + (web ? EXPLICAR_INV_WEB : EXPLICAR_INV_SIN_WEB), user, maxTokens: 2500, webTools, model: AI_MODEL.chat, extra });
   if (!text) throw new Error("La IA no ha devuelto ninguna explicación.");
-  return { texto: text, conWeb: web };
+  // Con OpenRouter se sabe si la búsqueda trajo algo (vienen las fuentes citadas).
+  return { texto: text, conWeb: web && (citas == null ? true : citas > 0) };
 }
 
 // Chat con herramientas de datos: la IA decide qué consultar y la app lo ejecuta EN LOCAL.

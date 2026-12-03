@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { aiExplicarInversiones } from "../src/core.js";
+
+// Datos inventados. Lo que se manda a la IA para explicar el cierre de un día.
+const items = [
+  { nombre: "Fondo Tecnología Ejemplo", isin: "IE00TEST0001", tipo: "fondo", pct: 0.052, fecha: "2026-11-27" },
+  { nombre: "Empresa Uno", ticker: "UNO.PA", tipo: "accion", pct: -0.019, fecha: "2026-12-01" },
+];
+const respuesta = (annotations) => ({ ok: true, json: async () => ({ choices: [{ message: { content: "Contexto.\n- **Empresa Uno** (−1,9 %): motivo", annotations } }] }) });
+
+describe("explicar el cierre del día", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("manda la sesión con su fecha completa (año incluido) y la fecha de cada fondo, con búsqueda web", async () => {
+    let cuerpo;
+    vi.stubGlobal("fetch", vi.fn(async (_u, init) => { cuerpo = JSON.parse(init.body); return respuesta([{ type: "url_citation", url_citation: { url: "https://x" } }]); }));
+    const r = await aiExplicarInversiones({ provider: "openai_compat", baseUrl: "https://openrouter.ai/api/v1", model: "m", apiKey: "k" }, { desde: "2026-12-01", hasta: "2026-12-01", items });
+    const user = cuerpo.messages.find((m) => m.role === "user").content;
+    expect(user).toMatch(/Sesión de bolsa del martes, 1 de diciembre de 2026/);
+    expect(user).toMatch(/valor publicado del viernes, 27 de noviembre de 2026/);
+    expect(user).not.toMatch(/Periodo:/);
+    expect(cuerpo.plugins).toEqual([{ id: "web", max_results: 5 }]);
+    expect(cuerpo.messages[0].content).toMatch(/no hagas preguntas|no las cuestiones/i);
+    expect(r.conWeb).toBe(true);
+  });
+  it("si la búsqueda no trae fuentes, lo dice", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => respuesta([])));
+    const r = await aiExplicarInversiones({ provider: "openai_compat", baseUrl: "https://openrouter.ai/api/v1", model: "m", apiKey: "k" }, { desde: "2026-12-01", hasta: "2026-12-01", items });
+    expect(r.conWeb).toBe(false);
+  });
+  it("a través de la IA de casa también pide la búsqueda web", async () => {
+    let cuerpo;
+    vi.stubGlobal("window", { localStorage: { getItem: () => JSON.stringify({ workerUrl: "https://servidor.test", token: "t", connections: [] }) } });
+    vi.stubGlobal("fetch", vi.fn(async (_u, init) => { cuerpo = JSON.parse(init.body); return respuesta(undefined); }));
+    await aiExplicarInversiones({ provider: "openai_compat", casa: true, baseUrl: "", model: "m" }, { desde: "2026-12-01", hasta: "2026-12-01", items }).catch(() => {});
+    expect(cuerpo?.plugins?.[0]?.id).toBe("web");
+  });
+  it("sin búsqueda web (otro proveedor), le dice que avise una vez y no pida nada", async () => {
+    let cuerpo;
+    vi.stubGlobal("fetch", vi.fn(async (_u, init) => { cuerpo = JSON.parse(init.body); return respuesta(undefined); }));
+    const r = await aiExplicarInversiones({ provider: "openai_compat", baseUrl: "https://api.mistral.ai/v1", model: "m", apiKey: "k" }, { desde: "2026-11-01", hasta: "2026-12-01", items });
+    expect(cuerpo.plugins).toBeUndefined();
+    expect(cuerpo.messages[0].content).toMatch(/Sin búsqueda web/);
+    expect(cuerpo.messages.find((m) => m.role === "user").content).toMatch(/Periodo: del domingo, 1 de noviembre de 2026 al martes, 1 de diciembre de 2026/);
+    expect(r.conWeb).toBe(false);
+  });
+});

@@ -8,7 +8,8 @@ import { useEffect, useMemo, useState } from "react";
 /* Cierre del día, siempre arriba de Inversiones: el último cierre (con su fecha y cuándo llega
    el siguiente), cuánto se ha movido cada plataforma y, los días con un movimiento notable, por qué (tu IA con búsqueda
    web, una vez por sesión; solo nombres y porcentajes, nunca tus importes). */
-const IA_KEY = "finz:cierre-ia:v1";
+// v2: la explicación anterior iba sin año y sin la fecha de cada fondo; se vuelve a pedir.
+const IA_KEY = "finz:cierre-ia:v2";
 const ABIERTO_KEY = "finz:cierre-abierto";
 const leerIA = () => { try { return JSON.parse(localStorage.getItem(IA_KEY) || "null"); } catch { return null; } };
 const pct = (v) => (v == null || !isFinite(v) ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %`);
@@ -40,8 +41,8 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
   const pedir = async () => {
     setPidiendo(true);
     try {
-      const r = await aiExplicarInversiones(ai, { desde: dia(c.sesion), hasta: dia(c.sesion), items: c.paraIA });
-      const v = { sesion: c.sesion, texto: r.texto };
+      const r = await aiExplicarInversiones(ai, { desde: c.sesion, hasta: c.sesion, items: c.paraIA });
+      const v = { sesion: c.sesion, texto: r.texto, conWeb: r.conWeb };
       try { localStorage.setItem(IA_KEY, JSON.stringify(v)); } catch { /* sin espacio */ }
       setIa(v);
     } catch (e) { setIa({ sesion: c.sesion, error: e.message }); }
@@ -85,7 +86,7 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir }) {
       {aiOn && c.notable && (
         <div className="mt-3 rounded-xl p-3" style={{ background: C.surfaceAlt }}>
           <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold" style={{ color: C.accent }}><Sparkles size={13} /> Por qué</div>
-          {iaHoy?.texto ? <><div className="text-sm"><TextoIA texto={iaHoy.texto} /></div><p className="mt-1 text-[10px] text-slate-400">Resumen de tu IA con búsqueda web · puede equivocarse</p></>
+          {iaHoy?.texto ? <><div className="text-sm"><TextoIA texto={iaHoy.texto} /></div><p className="mt-1 text-[10px] text-slate-400">{iaHoy.conWeb === false ? "Resumen de tu IA sin búsqueda web (contexto general)" : "Resumen de tu IA con búsqueda web"} · puede equivocarse · <button type="button" className="underline" onClick={pedir} disabled={pidiendo}>Volver a pedir</button></p></>
             : pidiendo ? <p className="text-xs text-slate-500">Buscando las noticias del día…</p>
             : c.enCurso ? <p className="text-xs text-slate-500">Lo explicaré al cierre de EE. UU. (22:00).</p>
             : <p className="text-xs text-slate-500">{iaHoy?.error ? `No se pudo: ${iaHoy.error}. ` : ""}<button type="button" className="underline" onClick={pedir}>Explicármelo</button></p>}
