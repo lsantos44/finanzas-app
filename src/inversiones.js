@@ -658,7 +658,7 @@ export function cierreDelDia(a, datos, ahora = new Date()) {
     const g = porEnt.get(e);
     if (!cuenta(x)) continue;
     g.hoy += x.hoy; g.antes += x.valor - x.hoy;
-    if (x.pct != null) g.movidos.push({ id: f.p.id, nombre: f.p.nombre, pct: x.pct, ticker: f.p.simbolo, isin: f.p.isin, tipo: f.p.tipo });
+    if (x.pct != null) g.movidos.push({ id: f.p.id, nombre: f.p.nombre, pct: x.pct, ticker: f.p.simbolo, isin: f.p.isin, tipo: f.p.tipo, fecha: x.fecha });
     if (f.p.tipo !== "accion" && x.fecha < sesion) g.fondosFecha = !g.fondosFecha || x.fecha < g.fondosFecha ? x.fecha : g.fondosFecha;
     if (eeuuAbierta && f.p.tipo === "accion" && esDeEEUU(f, datos)) g.enCurso++;
   }

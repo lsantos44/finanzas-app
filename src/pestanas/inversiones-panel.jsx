@@ -356,7 +356,7 @@ function PorQue({ a, per, ai, filasPorId, ids }) {
   const pedir = async () => {
     setCargando(true);
     try {
-      const r = await aiExplicarInversiones(ai, { desde: fechaLarga(per.desde), hasta: fechaLarga(per.hasta), items });
+      const r = await aiExplicarInversiones(ai, { desde: per.desde, hasta: per.hasta, items });
       setEstado({ texto: r.texto, clave });
       try { localStorage.setItem(IA_KEY, JSON.stringify({ clave, texto: r.texto })); } catch { /* sin espacio */ }
     } catch (e) { setEstado({ error: e.message, clave }); }
