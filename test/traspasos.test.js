@@ -95,3 +95,20 @@ describe("el activo del garaje sigue en los 85 €", () => {
     expect(dec.get(fresh[1].id)).toMatchObject({ cat: "Ahorro e inversión", asset: null });
   });
 });
+
+describe("activos con el mismo nombre", async () => {
+  const { juntarActivosRepetidos } = await import("../src/core.js");
+  it("se quedan en uno: el que tiene valor, con las categorías de los dos", () => {
+    const assets = [
+      { id: "a1", name: "Coche", emoji: "🚗", value: 20000, categories: ["Combustible"] },
+      { id: "a2", name: "coche", emoji: "🅿️", categories: ["Parking"], detalle: "plaza" },
+      { id: "a3", name: "Casa", emoji: "🏠", categories: [] },
+    ];
+    const { assets: r, renombres } = juntarActivosRepetidos(assets);
+    expect(r.map((a) => a.id)).toEqual(["a1", "a3"]);
+    expect(r[0]).toMatchObject({ name: "Coche", emoji: "🚗", value: 20000, categories: ["Combustible", "Parking"] });
+    expect(renombres.get("coche")).toBe("Coche");
+    const sin = [{ id: "x", name: "Casa" }];
+    expect(juntarActivosRepetidos(sin).assets).toBe(sin);
+  });
+});

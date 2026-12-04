@@ -2436,6 +2436,32 @@ function viviendaPorDefecto(assets, movs) {
   return mejor || "Casa";
 }
 
+/* Dos activos con el mismo nombre (sin distinguir mayúsculas) son el mismo para la app: todo se
+   agrupa por nombre, así que los gastos salían en los dos. Se quedan en uno: el que tiene valor
+   (o el primero), con las categorías de ambos y, si le faltaban, el valor, la compra y el préstamo del otro. */
+function juntarActivosRepetidos(assets) {
+  const norm = (x) => String(x || "").trim().toLocaleLowerCase("es");
+  const grupos = new Map();
+  for (const a of assets || []) { const k = norm(a.name); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(a); }
+  if ([...grupos.values()].every((g) => g.length === 1)) return { assets, renombres: new Map() };
+  const renombres = new Map(), fuera = new Set(), cambiados = new Map();
+  for (const g of grupos.values()) {
+    if (g.length === 1) continue;
+    const queda = g.find((a) => Number(a.value) > 0) || g[0];
+    let junto = { ...queda };
+    for (const a of g) {
+      if (a === queda) continue;
+      fuera.add(a.id);
+      for (const k of ["value", "valorFecha", "prestamo", "compra"]) if (junto[k] == null && a[k] != null) junto[k] = a[k];
+      junto.categories = [...new Set([...(junto.categories || []), ...(a.categories || [])])];
+      if (a.name !== queda.name) renombres.set(a.name, queda.name);
+    }
+    junto = { ...junto, id: queda.id, name: queda.name, emoji: queda.emoji };
+    cambiados.set(queda.id, junto);
+  }
+  return { assets: assets.filter((a) => !fuera.has(a.id)).map((a) => cambiados.get(a.id) || a), renombres };
+}
+
 /* Tus traspasos entre cuentas: el banco pone tu propio nombre como concepto, igual que en lo
    que mandas al bróker, así que el texto no los distingue. Pero un traspaso deja huella en
    las dos cuentas: sale de una y entra en la otra el mismo importe en pocos días. Se empareja
@@ -4105,6 +4131,7 @@ export {
   catsOfMov,
   classifyForImport,
   emparejarTraspasos,
+  juntarActivosRepetidos,
   entidadIban,
   claveEnlace,
   compactTrends,
