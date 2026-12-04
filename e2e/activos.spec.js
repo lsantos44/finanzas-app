@@ -48,3 +48,32 @@ test("dividir un movimiento entre dos categorías", async ({ page }) => {
   await panel.getByRole("button", { name: "Guardar división" }).click();
   await expect(panel.getByText("dividido").first()).toBeVisible();
 });
+
+test("Activos: ponerle a uno el nombre de otro los junta", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
+  await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
+  const filas = page.locator("button[aria-expanded]");
+  await expect(filas.first()).toBeVisible();
+  const antes = await filas.count();
+  // Nombre de un activo que ya existe.
+  await filas.first().click();
+  await page.getByRole("button", { name: "Editar" }).first().click();
+  const dlg = page.getByRole("dialog", { name: "Editar activo" });
+  const destino = await dlg.getByPlaceholder("Coche, Casa, Segunda residencia…").inputValue();
+  await dlg.getByRole("button", { name: "Cancelar" }).click();
+  await filas.first().click(); // se pliega: así el siguiente «Editar» es el del garaje
+  // Uno nuevo (el garaje alquilado) y luego se junta con él.
+  await page.getByRole("button", { name: "Nuevo" }).first().click();
+  const nuevo = page.getByRole("dialog", { name: "Nuevo activo" });
+  await nuevo.getByPlaceholder("Coche, Casa, Segunda residencia…").fill("Garaje prueba");
+  await nuevo.getByRole("button", { name: "Guardar" }).click();
+  await expect(filas).toHaveCount(antes + 1);
+  await filas.filter({ hasText: "Garaje prueba" }).click();
+  await page.getByRole("button", { name: "Editar" }).first().click();
+  await dlg.getByPlaceholder("Coche, Casa, Segunda residencia…").fill(destino.toUpperCase());
+  page.once("dialog", (d) => d.accept());
+  await dlg.getByRole("button", { name: "Guardar" }).click();
+  await expect(filas).toHaveCount(antes);
+  await expect(filas.filter({ hasText: "Garaje prueba" })).toHaveCount(0);
+});

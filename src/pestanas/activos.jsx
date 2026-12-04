@@ -59,7 +59,8 @@ function AssetModal({ asset, allAssets = [], onSave, onDelete, onClose, abrirPre
           <div><label className="text-xs font-medium text-slate-600">Icono</label>
             <select value={emoji} onChange={(e) => setEmoji(e.target.value)} className="mt-1 block rounded-lg border bg-white px-2 py-1.5 text-lg" style={{ borderColor: C.line }}>{EMOJI_CHOICES.map((e) => <option key={e} value={e}>{e}</option>)}</select></div>
           <div className="flex-1"><label className="text-xs font-medium text-slate-600">Nombre</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Coche, Casa, Segunda residencia…" className="mt-1 w-full rounded-lg border px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} /></div>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Coche, Casa, Segunda residencia…" className="mt-1 w-full rounded-lg border px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
+            {asset && <span className="mt-0.5 block text-[11px] text-slate-500">Ponle el nombre de otro activo tuyo para juntarlos.</span>}</div>
         </div>
         <label className="block text-xs font-medium text-slate-600">Apodo o dirección <span className="font-normal text-slate-400">(opcional)</span>
           <input value={detalle} onChange={(e) => setDetalle(e.target.value)} maxLength={60} placeholder="Por ejemplo: Calle Mayor 3, el Golf…" className="mt-1 w-full rounded-lg border px-3 py-1.5 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
@@ -376,8 +377,18 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
   const save = (data) => {
     if (editing === "new") setAssets((as) => [...as, { id: "a" + Date.now(), ...data }]);
     else {
-      if (data.name !== editing.name) onRenameAsset?.(editing.name, data.name);
-      setAssets((as) => as.map((a) => (a.id === editing.id ? { ...a, ...data } : a)));
+      // Ponerle el nombre de otro activo que ya tienes es juntarlos (el garaje alquilado → «Coche»):
+      // sus movimientos, reglas y categorías pasan al otro, y este desaparece.
+      const norm = (x) => String(x || "").trim().toLocaleLowerCase("es");
+      const otro = data.name !== editing.name && assets.find((a) => a.id !== editing.id && norm(a.name) === norm(data.name));
+      if (otro) {
+        if (!window.confirm(`Ya tienes «${otro.name}». ¿Juntar «${editing.name}» con él?\n\nSus movimientos pasarán a «${otro.name}» y «${editing.name}» dejará de existir.`)) return;
+        onRenameAsset?.(editing.name, otro.name);
+        setAssets((as) => as.filter((a) => a.id !== editing.id).map((a) => (a.id === otro.id ? { ...a, categories: [...new Set([...(a.categories || []), ...(editing.categories || [])])] } : a)));
+      } else {
+        if (data.name !== editing.name) onRenameAsset?.(editing.name, data.name);
+        setAssets((as) => as.map((a) => (a.id === editing.id ? { ...a, ...data } : a)));
+      }
     }
     setEditing(null); setAbrirPrestamo(false);
   };
