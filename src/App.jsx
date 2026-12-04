@@ -1073,7 +1073,7 @@ function AppMain() {
       if (!plan.aspsp) setBankMsg({ kind: "err", text: "Has vuelto del banco, pero este navegador no sabe de qué banco era (¿empezaste en otro navegador?). La conexión funciona para sincronizar; si algún día hay que renovarla, quítala y añade tu banco de nuevo." });
       else setBankMsg({ kind: "ok", text: renew ? "Permiso renovado. Comprobando tus cuentas…" : "Banco conectado. Comprobando tus cuentas…" });
       // Una ventana que sigue lo que pasa (cuentas y descarga), en vez de soltarte en Ajustes.
-      if (plan.aspsp) setConectado({ banco: plan.aspsp }); else setSettingsOpen(true);
+      if (plan.aspsp) setConectado({ banco: plan.aspsp, fase: "comprobando" }); else setSettingsOpen(true);
     } catch (e) { setBankMsg({ kind: "err", text: "Has vuelto del banco, pero no se ha podido guardar la conexión: " + ((e && e.message) || e) + ". Vuelve a intentarlo desde Ajustes → Banco." }); }
   }, [persistBank]);
 
@@ -1494,9 +1494,10 @@ function AppMain() {
     setVueltaBanco(null);
     (async () => {
       const conn = (loadBank().connections || []).find((c) => c.sessionId === sid);
-      if (!conn) return;
+      if (!conn) { setConectado((c) => (c ? { ...c, fase: "hecho" } : c)); return; }
       persistBank((b) => ({ ...b, auto: true }));
-      if (conn.accountIban) { bankSyncOne(conn.id); return; }
+      const fase = (f) => setConectado((c) => (c ? { ...c, connId: conn.id, fase: f } : c));
+      if (conn.accountIban) { fase("bajando"); await bankSyncOne(conn.id); fase("hecho"); return; }
       try {
         const r = await bankFetch(`/bank/accounts?session=${encodeURIComponent(sid)}`, 30000);
         const list = r.ok ? ((await r.json()).accounts || []) : [];
@@ -1504,14 +1505,23 @@ function AppMain() {
         if (list.length === 1) {
           bankPickAccount(conn.id, list[0].uid, list[0].name || list[0].iban, list[0].iban);
           setBankMsg({ kind: "ok", text: "Banco conectado. Bajando tus movimientos…" });
-          setTimeout(() => bankSyncOne(conn.id), 300);
+          fase("bajando");
+          await bankSyncOne(conn.id);
+          fase("hecho");
         } else if (list.length > 1) {
           setBankMsg(null);
-          setConectado((c) => ({ banco: conn.aspsp, ...(c || {}), connId: conn.id, cuentas: list, eligiendo: true }));
-        } else if (!r.ok) {
-          setBankMsg({ kind: "err", text: `Banco conectado, pero no he podido ver tus cuentas (el servidor respondió ${r.status}). Pulsa «Ver cuentas» y luego Sincronizar.` });
+          setConectado((c) => ({ banco: conn.aspsp, ...(c || {}), connId: conn.id, cuentas: list, eligiendo: true, fase: "eligiendo" }));
+        } else {
+          // Sin cuentas: el banco aceptó, pero no ha compartido ninguna. Antes no se decía nada y
+          // «Ver mis movimientos» llevaba a la portada vacía.
+          setBankMsg({ kind: "err", text: !r.ok
+            ? `Tu banco ha aceptado, pero no he podido ver tus cuentas (tu servidor respondió ${r.status}). Pulsa «Reintentar» en un momento.`
+            : leerLlave()
+              ? `${conn.aspsp} ha aceptado, pero no ha compartido ninguna cuenta. Suele ser porque quien te invitó tiene que vincular tus cuentas una vez en su panel de Enable Banking. Pídeselo y, cuando lo haga, pulsa «Reintentar».`
+              : `${conn.aspsp} ha aceptado, pero no ha compartido ninguna cuenta. Si tu app de Enable Banking está en modo personal, vincula tus cuentas en su panel y pulsa «Reintentar».` });
+          fase("hecho");
         }
-      } catch (e) { setBankMsg({ kind: "err", text: "Banco conectado, pero no he podido ver tus cuentas: " + e.message + ". Pulsa «Ver cuentas» y luego Sincronizar." }); }
+      } catch (e) { setBankMsg({ kind: "err", text: "Tu banco ha aceptado, pero no he podido ver tus cuentas: " + e.message + ". Pulsa «Reintentar» en un momento." }); fase("hecho"); }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booted, vueltaBanco]);
@@ -1525,6 +1535,9 @@ function AppMain() {
     // ingesta se hacía contra `movs` vacío, así que ni deduplicaba por bankId ni contra el
     // histórico, y encima el setMovs(ms) de la carga podía llegar después y borrar lo bajado.
     if (!booted || bankAutoRef.current) return; // solo un intento por carga
+    // Recién vuelta del banco: lo hace esa ventana (elegir cuentas y bajar). Si esto arrancaba a
+    // la vez, bajaba TODAS las cuentas antes de elegir y pisaba el mensaje de lo que pasaba.
+    if (conectado || vueltaBanco) return;
     const b = loadBank();
     if (!(b.connections || []).length || !b.workerUrl) return;
     // La bandeja (lo que el servidor bajó con la app cerrada) se recoge SIEMPRE al abrir: no
@@ -1553,7 +1566,7 @@ function AppMain() {
     // También depende de la config del banco: en el móvil llega del servidor DESPUÉS de arrancar,
     // y con solo [booted] el efecto ya había pasado y no volvía a intentarlo en toda la sesión.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [booted, bankCfg.auto, (bankCfg.connections || []).length]);
+  }, [booted, bankCfg.auto, (bankCfg.connections || []).length, !!conectado, !!vueltaBanco]);
 
   // Copias de seguridad automáticas (snapshots): listar y restaurar
   const listSnaps = useCallback(async () => {
@@ -2555,6 +2568,13 @@ function AppMain() {
         <Suspense fallback={<Cargando />}>
         <EmptyState onFiles={handleFiles} onSample={loadSample} error={error} parsing={imp?.phase === "parsing"}
           onSettings={() => setSettingsOpen(true)} onAsistente={abrirConexionBanco} servidorListo={!!(bankCfg.workerUrl && bankCfg.token)}
+          bancoSinMovs={(bankCfg.connections || [])[0] ? { aspsp: bankCfg.connections[0].aspsp || "Tu banco", error: bankCfg.connections[0].lastError || null } : null}
+          onVerBanco={() => {
+            const c = (bankCfg.connections || [])[0];
+            if (!c) return;
+            setBankMsg({ kind: "err", text: c.lastError || (c.accountUid || c.accountIban ? `${c.aspsp}: el banco aún no ha devuelto ningún movimiento.` : `${c.aspsp}: aún no se ha elegido qué cuenta seguir.`) });
+            setConectado({ banco: c.aspsp, connId: c.id, fase: "hecho" });
+          }}
           onEntrar={() => setEntrarOpen({})} />
         </Suspense>
       ) : (
@@ -2762,14 +2782,27 @@ function AppMain() {
         onMontar={() => { setSinServidorOpen(false); setAsistenteOpen(true); }} />}
       {conectarOpen && <ConectarBanco pedir={pedirServidor} invitada={!!leerLlave()} yaConectados={(bankCfg.connections || []).map((c) => c.aspsp)}
         onIr={async (aspsp, pais, psu) => { setConectarOpen(false); const r = await bankStartAuth(aspsp, pais, null, psu); if (r?.error) setError(r.error); }} onClose={() => setConectarOpen(false)} />}
-      {conectado && <BancoConectado banco={conectado.banco} cuentas={conectado.cuentas || []} eligiendo={!!conectado.eligiendo} ocupado={bankBusy} msg={bankMsg}
-        onElegir={(uid) => {
+      {conectado && <BancoConectado banco={conectado.banco} cuentas={conectado.cuentas || []} eligiendo={!!conectado.eligiendo}
+        ocupado={bankBusy || (conectado.fase && conectado.fase !== "hecho" && conectado.fase !== "eligiendo")} msg={bankMsg}
+        hayMovimientos={movs.length > 0}
+        onElegir={async (uid) => {
           const a = (conectado.cuentas || []).find((x) => x.uid === uid);
-          bankPickAccount(conectado.connId, uid, a ? a.name || a.iban : "", a ? a.iban : "");
-          setConectado((c) => ({ ...c, eligiendo: false }));
+          const id = conectado.connId;
+          bankPickAccount(id, uid, a ? a.name || a.iban : "", a ? a.iban : "");
+          setConectado((c) => ({ ...c, eligiendo: false, fase: "bajando" }));
           setBankMsg({ kind: "ok", text: "Bajando tus movimientos…" });
-          setTimeout(() => bankSyncOne(conectado.connId), 300);
+          await new Promise((ok) => setTimeout(ok, 300));
+          await bankSyncOne(id);
+          setConectado((c) => (c ? { ...c, fase: "hecho" } : c));
         }}
+        onReintentar={conectado.connId ? async () => {
+          const id = conectado.connId;
+          setConectado((c) => ({ ...c, fase: "bajando" }));
+          const conn = (loadBank().connections || []).find((c) => c.id === id);
+          if (conn && !conn.accountUid && !conn.accountIban) { setVueltaBanco(conn.sessionId); return; }
+          await bankSyncOne(id);
+          setConectado((c) => (c ? { ...c, fase: "hecho" } : c));
+        } : null}
         onClose={() => setConectado(null)} />}
       {datosActivo && <ConfirmarDatosActivo datos={datosActivo} assets={assets} onAplicar={aplicarDatosActivo} onClose={() => setDatosActivo(null)} />}
       {invitacion && <AceptarInvitacion inv={invitacion} ocupado={bankCfg.workerUrl && bankCfg.token && !leerLlave() ? bankCfg.workerUrl : null} onAceptar={aceptarInvitacion} onClose={() => setInvitacion(null)} onListo={() => { setInvitacion(null); setConectarOpen(true); }} />}
