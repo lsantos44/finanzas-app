@@ -2436,7 +2436,64 @@ function viviendaPorDefecto(assets, movs) {
   return mejor || "Casa";
 }
 
-function classifyForImport(freshMovs, existingMovs, rules, { materialidad = DEFAULT_MATERIALIDAD, assetMem = {}, vivienda = "Casa", preguntarSinPista = false } = {}) {
+/* Tus traspasos entre cuentas: el banco pone tu propio nombre como concepto, igual que en lo
+   que mandas al bróker, así que el texto no los distingue. Pero un traspaso deja huella en
+   las dos cuentas: sale de una y entra en la otra el mismo importe en pocos días. Se empareja
+   cada salida con una entrada de otra cuenta (una sola vez cada una). No con Bizum ni con
+   tarjeta (un pago y un Bizum del mismo importe el mismo día no son un traspaso), ni contra
+   algo que ya tienes clasificado en otra cosa. */
+const DIA_MS = 86400000;
+const cuentaDe = (m) => m.accountUid || m.file || "";
+const LIBRE_PARA_TRASPASO = new Set([null, undefined, "", "Otros", "Otros ingresos", "Traspasos entre cuentas"]);
+// Un comercio de la lista de fábrica (una compra en Amazon y su devolución en otra cuenta) no es un traspaso.
+function esComercioConocido(m) {
+  const r = matchRule(m.pattern || "", -Math.abs(m.amount), DEFAULT_RULES, m.date, m.concept);
+  return !!(r && r.k && !TRANSFER_SET.has(r.cat));
+}
+function emparejarTraspasos(fresh, existing = []) {
+  const out = { fresh: new Set(), existing: new Set() };
+  const apto = (m, nuevo) => m && !m.omit && !m.splits?.length && Math.abs(m.amount) >= 1 && cuentaDe(m)
+    && !/^BIZUM\b/.test(String(m.pattern || "")) && !CARD_OP_RE.test(stripAccents(String(m.concept || "").toUpperCase()).trim())
+    && (nuevo || LIBRE_PARA_TRASPASO.has(m.category))
+    && !esComercioConocido(m);
+  const nuevos = new Set((fresh || []).map((m) => m.id));
+  const todos = [...(fresh || []).filter((m) => apto(m, true)), ...(existing || []).filter((m) => !nuevos.has(m.id) && apto(m, false))];
+  const entradas = new Map(); // céntimos -> [mov]
+  for (const m of todos) if (m.amount > 0) { const c = Math.round(m.amount * 100); if (!entradas.has(c)) entradas.set(c, []); entradas.get(c).push(m); }
+  const usados = new Set();
+  const salidas = todos.filter((m) => m.amount < 0).sort((a, b) => a.date - b.date);
+  for (const s of salidas) {
+    const cands = (entradas.get(Math.round(-s.amount * 100)) || [])
+      .filter((e) => !usados.has(e.id) && cuentaDe(e) !== cuentaDe(s) && Math.abs(e.date - s.date) <= 3 * DIA_MS && (nuevos.has(e.id) || nuevos.has(s.id)));
+    if (!cands.length) continue;
+    const e = cands.reduce((a, b) => (Math.abs(b.date - s.date) < Math.abs(a.date - s.date) ? b : a));
+    usados.add(e.id); usados.add(s.id);
+    for (const m of [s, e]) (nuevos.has(m.id) ? out.fresh : out.existing).add(m.id);
+  }
+  return out;
+}
+
+/* La cuenta de destino (IBAN) dice a dónde va el dinero mejor que el nombre. Algunas entidades
+   son, por sí solas, ahorro o inversión: lo que mandas ahí no es un gasto. */
+const BANCOS_INVERSION = { "1544": "MyInvestor" };
+const entidadIban = (iban) => (/^ES\d{2}(\d{4})/.exec(String(iban || "").replace(/\s+/g, "").toUpperCase()) || [])[1] || null;
+const normIban = (iban) => String(iban || "").replace(/\s+/g, "").toUpperCase();
+
+/* Lo que ya decidiste antes, como pista: mayoría clara (≥70 %) entre los movimientos parecidos
+   ya clasificados. Devuelve { cat, asset, n } o null. */
+function mayoria(lista) {
+  const n = new Map();
+  for (const m of lista) n.set(m.category, (n.get(m.category) || 0) + 1);
+  let cat = null, max = 0;
+  for (const [c, k] of n) if (k > max) { cat = c; max = k; }
+  if (!cat || max / lista.length < 0.7) return null;
+  const conCat = lista.filter((m) => m.category === cat);
+  const acts = new Set(conCat.map((m) => m.assetName || ""));
+  return { cat, asset: acts.size === 1 ? [...acts][0] || null : null, n: max };
+}
+const clasificadoUtil = (m) => m.category && m.category !== "Otros" && m.category !== "Otros ingresos" && !m.splits?.length && !m.omit;
+
+function classifyForImport(freshMovs, existingMovs, rules, { materialidad = DEFAULT_MATERIALIDAD, assetMem = {}, vivienda = "Casa", preguntarSinPista = false, ibansPropios = null } = {}) {
   const behavior = buildBehaviorModel(existingMovs || []);
   const refunds = refundIndex(existingMovs);
   const amb = ambiguousPatterns(existingMovs);
@@ -2446,12 +2503,50 @@ function classifyForImport(freshMovs, existingMovs, rules, { materialidad = DEFA
     if (!prev || m.date > prev.date) repByPattern.set(m.pattern, m);
   }
   const dec = new Map();
+  const propios = new Set([...(ibansPropios || [])].map(normIban).filter(Boolean));
+  const pares = emparejarTraspasos(freshMovs, existingMovs).fresh;
+  // Historial por cuenta de destino (mismo signo) y, en transferencias, por importe (±15 %).
+  const porIban = new Map(), porAmb = new Map();
+  for (const o of existingMovs || []) {
+    if (!clasificadoUtil(o)) continue;
+    if (o.cpIban) { const k = normIban(o.cpIban) + (o.amount < 0 ? "-" : "+"); if (!porIban.has(k)) porIban.set(k, []); porIban.get(k).push(o); }
+    const k2 = ambKey(o); if (!porAmb.has(k2)) porAmb.set(k2, []); porAmb.get(k2).push(o);
+  }
   for (const m of freshMovs) {
     const generic = needsAmount(m, amb);
     let r = matchRule(m.pattern, m.amount, rules, m.date, m.concept);
     // Una regla tuya sin importe sobre una transferencia (las de antes de atarlas al importe)
     // clasificaba igual el parking y la inversión: se ignora y decide el importe.
     if (r && generic && r.scope === "personal" && !isConditional(r)) r = null;
+    // El texto de la transferencia («aportación MyInvestor») cuando el concepto es solo un nombre.
+    if ((!r || !r.k) && m.detalle) {
+      const rd = matchRule(normalizePattern(m.detalle), m.amount, rules.filter((x) => x.scope !== "personal"), m.date, m.detalle);
+      if (rd && rd.k) r = rd;
+    }
+    const tuya = r && r.k && r.scope === "personal";
+    if (!tuya) {
+      const iban = normIban(m.cpIban);
+      // A otra cuenta tuya, o el mismo importe saliendo de una y entrando en otra: traspaso.
+      if ((iban && propios.has(iban)) || pares.has(m.id)) {
+        dec.set(m.id, { cat: "Traspasos entre cuentas", asset: null, confirmed: true, source: "traspaso", rule: null });
+        continue;
+      }
+      // A una cuenta a la que ya mandaste dinero: lo que decidiste entonces.
+      const h = iban ? (porIban.get(iban + (m.amount < 0 ? "-" : "+")) || []) : [];
+      const visto = h.length ? mayoria(h) : null;
+      if (visto) { dec.set(m.id, { cat: visto.cat, asset: visto.asset, confirmed: true, source: "cuenta", rule: null }); continue; }
+    }
+    // Transferencia sin regla que case: lo que hiciste con las de importe parecido (±15 %).
+    if ((!r || !r.k) && generic) {
+      const a = Math.abs(m.amount);
+      const h = (porAmb.get(ambKey(m)) || []).filter((o) => Math.abs(Math.abs(o.amount) - a) <= a * 0.15);
+      const visto = h.length ? mayoria(h) : null;
+      if (visto) { dec.set(m.id, { cat: visto.cat, asset: visto.asset, confirmed: true, source: "importe", rule: null }); continue; }
+    }
+    if (!r && m.amount < 0 && BANCOS_INVERSION[entidadIban(m.cpIban)]) {
+      dec.set(m.id, { cat: "Ahorro e inversión", asset: null, confirmed: true, source: "cuenta", rule: null });
+      continue;
+    }
     // Positivo sin regla propia (solo el cajón de ingresos por defecto): ¿devolución de un cargo?
     if (m.amount > 0 && (!r || !r.k)) {
       const cat = refundFromHistory(m, refunds);
@@ -2461,7 +2556,9 @@ function classifyForImport(freshMovs, existingMovs, rules, { materialidad = DEFA
       // Una regla defensiva clasifica, pero pide que lo mires: crea el pendiente a propósito.
       dec.set(m.id, {
         // La memoria de activos manda sobre la regla solo si la regla no trae activo propio.
-        cat: r.cat, asset: (r.asset === VIVIENDA ? vivienda : r.asset) || assetMem[m.pattern] || null,
+        // En una transferencia el patrón (un nombre, «Movimiento») es de varias cosas: el activo
+        // del garaje no debe colarse en los 500 € a los fondos. Ahí solo vale el de la regla.
+        cat: r.cat, asset: (r.asset === VIVIENDA ? vivienda : r.asset) || (generic ? null : assetMem[m.pattern]) || null,
         confirmed: !r.confirm, source: "regla", rule: r.k ? r : null,
       });
       continue;
@@ -2478,7 +2575,7 @@ function classifyForImport(freshMovs, existingMovs, rules, { materialidad = DEFA
     if (!trustworthy && Math.abs(m.amount) <= materialidad && !(preguntarSinPista && !guess && identifiesMerchant(m.pattern))) trustworthy = true;
     dec.set(m.id, {
       cat: guess?.cat || (m.amount > 0 ? "Otros ingresos" : "Otros"),
-      asset: assetMem[m.pattern] || null, confirmed: trustworthy, source: guess ? guess.source : null, conf: guess?.conf, rule: null,
+      asset: (generic ? null : assetMem[m.pattern]) || null, confirmed: trustworthy, source: guess ? guess.source : null, conf: guess?.conf, rule: null,
     });
   }
   return dec;
@@ -3737,6 +3834,7 @@ const RASGOS_BACKEND = {
   "cambio-contrasena": "cambiar la contraseña del servidor sin perder datos",
   "invitacion-caduca": "invitaciones que caducan si no se abren en 72 horas",
   "ia-compartida": "dejar tu IA a alguien de casa, con tope y gasto a la vista",
+  "contraparte": "reconocer tus traspasos y lo que mandas al bróker por la cuenta de destino",
 };
 
 /* Conciliación: ¿cuadran los movimientos con el saldo que da el banco tras cada uno? Día a día,
@@ -3998,6 +4096,8 @@ export {
   catSorter,
   catsOfMov,
   classifyForImport,
+  emparejarTraspasos,
+  entidadIban,
   claveEnlace,
   compactTrends,
   computeBankSaldo,
