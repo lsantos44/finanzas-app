@@ -77,3 +77,21 @@ test("Activos: ponerle a uno el nombre de otro los junta", async ({ page }) => {
   await expect(filas).toHaveCount(antes);
   await expect(filas.filter({ hasText: "Garaje prueba" })).toHaveCount(0);
 });
+
+test("Activos: dos con el mismo nombre se juntan solos", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
+  await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
+  const filas = page.locator("button[aria-expanded]");
+  await expect(filas.first()).toBeVisible();
+  const antes = await filas.count();
+  await page.getByRole("button", { name: "Nuevo" }).first().click();
+  const nuevo = page.getByRole("dialog", { name: "Nuevo activo" });
+  await nuevo.getByPlaceholder("Coche, Casa, Segunda residencia…").fill("Plaza repetida");
+  await nuevo.getByRole("button", { name: "Guardar" }).click();
+  await page.getByRole("button", { name: "Nuevo" }).first().click();
+  await nuevo.getByPlaceholder("Coche, Casa, Segunda residencia…").fill("plaza repetida");
+  await nuevo.getByRole("button", { name: "Guardar" }).click();
+  await expect(filas).toHaveCount(antes + 1);
+  await expect(filas.filter({ hasText: /plaza repetida/i })).toHaveCount(1);
+});
