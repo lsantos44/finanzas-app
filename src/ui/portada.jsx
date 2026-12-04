@@ -714,7 +714,7 @@ function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente
               <span className="mt-1 block text-xs leading-relaxed text-slate-500">
                 {servidorListo
                   ? "Los movimientos entran solos cada pocas horas, sin descargar nada. Tu servidor ya está listo: solo eliges tu banco y entras. Un par de minutos."
-                  : "Los movimientos entran solos cada pocas horas, sin descargar nada. Más cómodo, pero hay que montar un servidor propio: unos 20 minutos."}
+                  : "Los movimientos entran solos cada pocas horas, sin descargar nada. ¿Te ha invitado alguien de casa? Pega aquí su invitación. Si no, hay que montar un servidor propio: unos 20 minutos."}
               </span>
               <span className="mt-auto pt-3 inline-flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
                 Ver cómo <ChevronRight size={13} className="transition-transform group-hover:translate-x-0.5" />

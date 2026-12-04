@@ -44,6 +44,7 @@ const PendientesPanel = perezoso(() => import("./ui/movimientos.jsx"), "Pendient
 const AceptarInvitacion = perezoso(() => import("./ui/casa.jsx"), "AceptarInvitacion");
 const ConfirmarDatosActivo = perezoso(() => import("./ui/enlace-activo.jsx"), "ConfirmarDatosActivo");
 const ConectarBanco = perezoso(() => import("./ui/conectar-banco.jsx"), "ConectarBanco");
+const SinServidor = perezoso(() => import("./ui/conectar-banco.jsx"), "SinServidor");
 const BancoConectado = perezoso(() => import("./ui/conectar-banco.jsx"), "BancoConectado");
 const PatrimonioCard = perezoso(() => import("./ui/patrimonio.jsx"), "PatrimonioCard");
 const LineaCierre = perezoso(() => import("./ui/cierre-resumen.jsx"), "LineaCierre");
@@ -985,6 +986,7 @@ function AppMain() {
 
   // Conectar un banco con el servidor ya listo (el camino corto) y lo que pasa al volver.
   const [conectarOpen, setConectarOpen] = useState(false);
+  const [sinServidorOpen, setSinServidorOpen] = useState(false);
   const [conectado, setConectado] = useState(null); // { banco, connId?, cuentas?, eligiendo? }
   const pedirServidor = useCallback(async (path) => {
     const r = await bankFetch(path, 30000);
@@ -994,7 +996,7 @@ function AppMain() {
      
   }, []);
   // Con servidor, al banco directo; sin él, el asistente que lo monta.
-  const abrirConexionBanco = useCallback(() => { const b = loadBank(); if (b.workerUrl && b.token) setConectarOpen(true); else setAsistenteOpen(true); }, []);
+  const abrirConexionBanco = useCallback(() => { const b = loadBank(); if (b.workerUrl && b.token) setConectarOpen(true); else setSinServidorOpen(true); }, []);
   const [vueltaAjena, setVueltaAjena] = useState(null); // URL de vuelta del banco caída en otro navegador
   const [vueltaBanco, setVueltaBanco] = useState(null); // sesión recién traída del banco, por terminar de conectar
   // Al volver del banco, ?bank_session=… : creamos una conexión con el banco que estaba pendiente.
@@ -2755,6 +2757,9 @@ function AppMain() {
         setVueltaAjena(null);
         try { window.history.replaceState({}, "", window.location.pathname); } catch { /* noop */ }
       }} />}
+      {sinServidorOpen && <SinServidor onClose={() => setSinServidorOpen(false)}
+        onInvitacion={(inv) => { setSinServidorOpen(false); setInvitacion(inv); }}
+        onMontar={() => { setSinServidorOpen(false); setAsistenteOpen(true); }} />}
       {conectarOpen && <ConectarBanco pedir={pedirServidor} invitada={!!leerLlave()} yaConectados={(bankCfg.connections || []).map((c) => c.aspsp)}
         onIr={async (aspsp, pais, psu) => { setConectarOpen(false); const r = await bankStartAuth(aspsp, pais, null, psu); if (r?.error) setError(r.error); }} onClose={() => setConectarOpen(false)} />}
       {conectado && <BancoConectado banco={conectado.banco} cuentas={conectado.cuentas || []} eligiendo={!!conectado.eligiendo} ocupado={bankBusy} msg={bankMsg}
@@ -2767,7 +2772,7 @@ function AppMain() {
         }}
         onClose={() => setConectado(null)} />}
       {datosActivo && <ConfirmarDatosActivo datos={datosActivo} assets={assets} onAplicar={aplicarDatosActivo} onClose={() => setDatosActivo(null)} />}
-      {invitacion && <AceptarInvitacion inv={invitacion} ocupado={bankCfg.workerUrl && bankCfg.token && !leerLlave() ? bankCfg.workerUrl : null} onAceptar={aceptarInvitacion} onClose={() => setInvitacion(null)} />}
+      {invitacion && <AceptarInvitacion inv={invitacion} ocupado={bankCfg.workerUrl && bankCfg.token && !leerLlave() ? bankCfg.workerUrl : null} onAceptar={aceptarInvitacion} onClose={() => setInvitacion(null)} onListo={() => { setInvitacion(null); setConectarOpen(true); }} />}
       {entrarOpen && <EntrarModal inicial={entrarOpen.inicial} auto={entrarOpen.auto} onEntrar={entrar} onClose={() => setEntrarOpen(null)}
         onInvitacion={(inv) => { setEntrarOpen(null); setInvitacion(inv); }} />}
       {asistenteOpen && (

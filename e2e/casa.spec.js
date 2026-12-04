@@ -154,3 +154,29 @@ test("en la app instalada, pegar la invitación en «Entrar» la abre", async ({
   await page.getByLabel(/Enlace de acceso o dirección/).fill(enlace);
   await expect(page.getByRole("dialog", { name: "Te han invitado a Mis Finanzas" })).toBeVisible();
 });
+
+test("sin servidor, «Conectar tu banco» pide la invitación antes que Cloudflare", async ({ page }) => {
+  const s = servidor();
+  s.tokens["invitacion-m4"] = "m4";
+  const mensaje = "Te invito a Mis Finanzas…\n\nhttps://misfinanzas.cc/#invitacion=" + Buffer.from(JSON.stringify({ v: 1, u: WORKER, t: "invitacion-m4", n: "Ana" })).toString("base64url");
+  await page.route(WORKER + "/**", s.ruta);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Conectar tu banco/ }).click();
+  const dlg = page.getByRole("dialog", { name: "Conectar tu banco" });
+  await expect(dlg.getByText("¿Te ha invitado alguien de casa?")).toBeVisible();
+  await dlg.getByLabel("Invitación").fill("algo que no es una invitación, bastante largo");
+  await expect(dlg.getByText(/no parece una invitación/)).toBeVisible();
+  await dlg.getByLabel("Invitación").fill(mensaje);
+  await expect(page.getByRole("dialog", { name: "Te han invitado a Mis Finanzas" })).toBeVisible();
+  await page.getByRole("button", { name: "Empezar" }).click();
+  await expect(page.getByRole("heading", { name: "Guarda tu llave" })).toBeVisible();
+  await page.getByRole("button", { name: "Hecho: conectar mi banco" }).click();
+  await expect(page.getByRole("dialog", { name: "Conectar tu banco" })).toBeVisible();
+});
+
+test("sin servidor, montar uno propio sigue a un toque", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Conectar tu banco/ }).click();
+  await page.getByRole("button", { name: /montar mi propio servidor/ }).click();
+  await expect(page.getByRole("dialog", { name: "Conectar tu banco" })).toHaveCount(0);
+});

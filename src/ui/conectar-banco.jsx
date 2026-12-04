@@ -1,6 +1,7 @@
 import { C } from "../core.js";
 import { Btn, Modal } from "./comunes.jsx";
-import { Check, ChevronLeft, Loader2, Lock, Search } from "lucide-react";
+import { Check, ChevronLeft, ClipboardPaste, Loader2, Lock, Search } from "lucide-react";
+import { parseInvitacion } from "../enlaces.js";
 import { useEffect, useMemo, useState } from "react";
 
 /* Conectar un banco cuando el servidor ya está listo (lo normal: quien lo instaló ya lo hizo, o
@@ -159,6 +160,40 @@ export function BancoConectado({ banco, cuentas, eligiendo, ocupado, msg, onEleg
         ) : (
           <p className="flex items-center gap-2">{ocupado && <Loader2 size={15} className="animate-spin" />}{msg?.text || (ocupado ? "Bajando tus movimientos…" : "Listo.")}</p>
         )}
+      </div>
+    </Modal>
+  );
+}
+
+/* «Conectar tu banco» sin servidor. Casi siempre es alguien de casa a quien han invitado y cuya
+   app instalada (iPhone) no pudo abrir el enlace: antes le salía el asistente de Cloudflare, que
+   no le toca. Ahora lo primero es pegar la invitación; montar un servidor propio queda aparte. */
+export function SinServidor({ onInvitacion, onMontar, onClose }) {
+  const [texto, setTexto] = useState("");
+  const [error, setError] = useState(null);
+  const probar = (v) => {
+    setTexto(v); setError(null);
+    const inv = parseInvitacion(v);
+    if (inv) onInvitacion(inv);
+    else if (v.trim().length > 20) setError("Eso no parece una invitación. Pide a quien te invitó que te mande una nueva (Ajustes → Personas de casa).");
+  };
+  const pegar = async () => {
+    try { probar(await navigator.clipboard.readText()); }
+    catch { setError("No he podido leer lo copiado. Mantén pulsado el recuadro y elige «Pegar»."); }
+  };
+  return (
+    <Modal title="Conectar tu banco" onClose={onClose}>
+      <div className="space-y-4 text-sm text-slate-600">
+        <div className="rounded-xl border p-3" style={{ borderColor: C.accent, background: C.accentSoft }}>
+          <p className="font-medium text-slate-800">¿Te ha invitado alguien de casa?</p>
+          <p className="mt-0.5 text-xs">Copia el mensaje de la invitación (en WhatsApp: mantén pulsado → Copiar) y pégalo aquí.</p>
+          <Btn kind="primary" className="mt-2 w-full justify-center" onClick={pegar}><ClipboardPaste size={15} /> Pegar la invitación</Btn>
+          <textarea value={texto} onChange={(e) => probar(e.target.value)} rows={2} aria-label="Invitación"
+            placeholder="…o pégala aquí a mano" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+            className="mt-2 w-full rounded-lg border bg-white px-2.5 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
+          {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
+        </div>
+        <button type="button" onClick={onMontar} className="text-xs text-slate-500 underline">No, quiero montar mi propio servidor (avanzado, con Cloudflare)</button>
       </div>
     </Modal>
   );
