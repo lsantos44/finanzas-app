@@ -2512,6 +2512,12 @@ function classifyForImport(freshMovs, existingMovs, rules, { materialidad = DEFA
     if (o.cpIban) { const k = normIban(o.cpIban) + (o.amount < 0 ? "-" : "+"); if (!porIban.has(k)) porIban.set(k, []); porIban.get(k).push(o); }
     const k2 = ambKey(o); if (!porAmb.has(k2)) porAmb.set(k2, []); porAmb.get(k2).push(o);
   }
+  const activoParecido = (m, cat) => {
+    const a = Math.abs(m.amount);
+    const h = (porAmb.get(ambKey(m)) || []).filter((o) => o.category === cat && Math.abs(Math.abs(o.amount) - a) <= a * 0.15);
+    const acts = new Set(h.map((o) => o.assetName || ""));
+    return h.length && acts.size === 1 ? [...acts][0] || null : null;
+  };
   for (const m of freshMovs) {
     const generic = needsAmount(m, amb);
     let r = matchRule(m.pattern, m.amount, rules, m.date, m.concept);
@@ -2557,8 +2563,10 @@ function classifyForImport(freshMovs, existingMovs, rules, { materialidad = DEFA
       dec.set(m.id, {
         // La memoria de activos manda sobre la regla solo si la regla no trae activo propio.
         // En una transferencia el patrón (un nombre, «Movimiento») es de varias cosas: el activo
-        // del garaje no debe colarse en los 500 € a los fondos. Ahí solo vale el de la regla.
-        cat: r.cat, asset: (r.asset === VIVIENDA ? vivienda : r.asset) || (generic ? null : assetMem[m.pattern]) || null,
+        // del garaje no debe colarse en los 500 € a los fondos. Ahí vale el de la regla o, si no
+        // trae, el de tus transferencias anteriores de importe parecido y la misma categoría
+        // (los 85 € del alquiler del garaje → «Garaje»).
+        cat: r.cat, asset: (r.asset === VIVIENDA ? vivienda : r.asset) || (generic ? activoParecido(m, r.cat) : assetMem[m.pattern]) || null,
         confirmed: !r.confirm, source: "regla", rule: r.k ? r : null,
       });
       continue;
@@ -2575,7 +2583,7 @@ function classifyForImport(freshMovs, existingMovs, rules, { materialidad = DEFA
     if (!trustworthy && Math.abs(m.amount) <= materialidad && !(preguntarSinPista && !guess && identifiesMerchant(m.pattern))) trustworthy = true;
     dec.set(m.id, {
       cat: guess?.cat || (m.amount > 0 ? "Otros ingresos" : "Otros"),
-      asset: (generic ? null : assetMem[m.pattern]) || null, confirmed: trustworthy, source: guess ? guess.source : null, conf: guess?.conf, rule: null,
+      asset: (generic ? (guess ? activoParecido(m, guess.cat) : null) : assetMem[m.pattern]) || null, confirmed: trustworthy, source: guess ? guess.source : null, conf: guess?.conf, rule: null,
     });
   }
   return dec;
