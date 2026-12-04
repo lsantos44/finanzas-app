@@ -75,3 +75,23 @@ describe("traspasos: lo que no lo es", () => {
     expect(emparejarTraspasos([compra, dev]).fresh.size).toBe(0);
   });
 });
+
+describe("el activo del garaje sigue en los 85 €", () => {
+  it("con regla por importe sin activo, el activo sale de tus 85 € anteriores", () => {
+    const hist = [
+      en("A", mk(YO, -85, "2026-09-03", "Parking"), { assetName: "Garaje" }),
+      en("A", mk(YO, -85, "2026-10-03", "Parking"), { assetName: "Garaje" }),
+      en("A", mk(YO, -500, "2026-10-05", "Ahorro e inversión")),
+    ];
+    const k = normalizePattern(YO);
+    const reglas = [
+      { k, cat: "Parking", prio: PRIO.personal, scope: "personal", sign: "-", min: 72.25, max: 97.75 },
+      { k, cat: "Ahorro e inversión", prio: PRIO.personal, scope: "personal", sign: "-", min: 425, max: 575 },
+      ...DEFAULT_RULES,
+    ];
+    const fresh = [en("A", mk(YO, -85, "2026-11-03")), en("A", mk(YO, -500, "2026-11-05"))];
+    const dec = classifyForImport(fresh, hist, reglas, { assetMem: { [k]: "Garaje" } });
+    expect(dec.get(fresh[0].id)).toMatchObject({ cat: "Parking", asset: "Garaje" });
+    expect(dec.get(fresh[1].id)).toMatchObject({ cat: "Ahorro e inversión", asset: null });
+  });
+});

@@ -1846,7 +1846,8 @@ function AppMain() {
     // cambia el movimiento (o los del mismo patrón, si lo pides) pero NO crea regla.
     const isBizum = /^BIZUM\b/.test(String(mov.pattern || ""));
     // En una transferencia, «los similares» y la regla son los de importe parecido.
-    const nr = learnedRule(mov, cat, undefined, movs);
+    // En una transferencia la regla lleva el activo del movimiento (los 85 € → «Garaje»).
+    const nr = learnedRule(mov, cat, needsAmount(mov, ambiguousPatterns(movs)) && mov.assetName ? mov.assetName : undefined, movs);
     const parecido = (m) => isBizum || !isConditional(nr) || ruleConditionsHold(nr, m.amount, m.date);
     setMovs((ms) => ms.map((m) => {
       if (m.id === mov.id) return { ...m, category: cat, splits: null, confirmed: true };
