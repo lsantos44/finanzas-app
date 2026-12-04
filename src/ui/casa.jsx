@@ -71,7 +71,7 @@ export function PersonasDeCasa({ workerUrl, token }) {
     } catch (e) { setMsg("No se pudo cambiar: " + e.message); cargar(); }
     finally { setBusy(false); }
   };
-  const texto = nueva ? `Te invito a Mis Finanzas, la app con la que llevo mis cuentas. Tendrás tu propio espacio, cifrado: yo no puedo ver tus datos ni tú los míos.\n\nÁbrelo en tu móvil (vale una sola vez):\n${nueva.link}` : "";
+  const texto = nueva ? `Te invito a Mis Finanzas, la app con la que llevo mis cuentas. Tendrás tu propio espacio, cifrado: yo no puedo ver tus datos ni tú los míos.\n\nCómo entrar (vale una sola vez, durante 72 horas):\n• Si ya tienes la app en la pantalla de inicio: ábrela → «Conectar tu banco» → «Pegar la invitación», con este mensaje copiado.\n• Si no: abre este enlace.\n\n${nueva.link}` : "";
   const copiar = async () => { try { await navigator.clipboard.writeText(texto); setMsg("Invitación copiada. Mándasela por WhatsApp o email."); } catch { setMsg("No se pudo copiar."); } };
   const compartir = async () => { try { await navigator.share({ title: "Invitación a Mis Finanzas", text: texto }); } catch { /* cancelado */ } };
 
@@ -149,7 +149,7 @@ export function PersonasDeCasa({ workerUrl, token }) {
 
 /* Abrir la invitación en el móvil de la invitada. Dos pasos: empezar (su espacio, su llave) y
    guardar su enlace personal, que es su única forma de recuperar la copia si pierde el móvil. */
-export function AceptarInvitacion({ inv, ocupado, onAceptar, onClose }) {
+export function AceptarInvitacion({ inv, ocupado, onAceptar, onClose, onListo }) {
   // En el iPhone, Safari y la app de la pantalla de inicio guardan los datos por separado: si
   // acepta aquí en Safari, la app instalada empezará vacía. Mejor instalar y pegar allí el enlace.
   const ua = typeof navigator === "undefined" ? "" : navigator.userAgent || "";
@@ -171,7 +171,7 @@ export function AceptarInvitacion({ inv, ocupado, onAceptar, onClose }) {
   if (paso === "llave") {
     return (
       <Modal title="Guarda tu llave" onClose={onClose}
-        footer={<Btn kind="primary" onClick={onClose} className="w-full justify-center sm:w-auto">Hecho, seguir</Btn>}>
+        footer={<Btn kind="primary" onClick={onListo || onClose} className="w-full justify-center sm:w-auto">{onListo ? "Hecho: conectar mi banco" : "Hecho, seguir"}</Btn>}>
         <div className="space-y-3 text-sm text-slate-600">
           <p className="flex items-center gap-1.5 font-medium text-emerald-700"><Check size={15} /> Tu espacio está listo{res?.aviso ? "" : " y guardado en el servidor"}.</p>
           {res?.aviso && <p className="text-xs text-amber-700">{res.aviso}</p>}
@@ -200,7 +200,7 @@ export function AceptarInvitacion({ inv, ocupado, onAceptar, onClose }) {
             <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-slate-600">
               <li>Copia la invitación: <button type="button" className="font-semibold underline" onClick={copiarInv}>{copiado ? "copiada ✓" : "Copiar"}</button></li>
               <li>Instálala: botón Compartir de Safari → «Añadir a pantalla de inicio».</li>
-              <li>Abre la app desde su icono → «Entrar» → pega la invitación.</li>
+              <li>Abre la app desde su icono → «Conectar tu banco» → «Pegar la invitación».</li>
             </ol>
             <p className="mt-1 text-slate-500">Si empiezas aquí en Safari, la app instalada no verá estos datos (el iPhone los guarda por separado).</p>
           </div>
