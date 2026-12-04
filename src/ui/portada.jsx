@@ -642,9 +642,17 @@ function AsistenteConexion({ onClose, workerUrl, token, onGuardar, onActivarSync
   );
 }
 
-function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente, onEntrar, servidorListo }) {
+function EmptyState({ onFiles, onSample, error, parsing, onSettings, onAsistente, onEntrar, servidorListo, bancoSinMovs, onVerBanco }) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:py-14 anim-rise">
+      {/* Banco conectado sin movimientos todavía: que se vea aquí, no solo en Ajustes. */}
+      {bancoSinMovs && (
+        <div role="status" className="mb-4 rounded-2xl border p-4 text-sm" style={{ borderColor: C.warn, background: C.warnSoft }}>
+          <p className="font-semibold" style={{ color: C.warn }}>{bancoSinMovs.aspsp} está conectado, pero aún no ha llegado ningún movimiento</p>
+          {bancoSinMovs.error && <p className="mt-1 text-xs" style={{ color: C.warn }}>{bancoSinMovs.error}</p>}
+          <Btn size="sm" kind="primary" className="mt-2" onClick={onVerBanco}>Ver qué pasa y reintentar</Btn>
+        </div>
+      )}
       {/* Portada. Antes esta pantalla solo ofrecia CSV, que dejo de ser la via principal en
           cuanto la app aprendio a conectarse al banco: quien llegaba nuevo no se enteraba. */}
       <div className="overflow-hidden rounded-3xl text-white shadow-lg" style={{ background: `linear-gradient(135deg, ${C.navy} 0%, ${C.navy2} 100%)` }}>

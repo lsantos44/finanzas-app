@@ -47,3 +47,39 @@ test("conectar el banco por el camino corto y elegir cuentas al volver", async (
   await expect(page.getByRole("button", { name: /Banco sincronizado/ })).toBeVisible();
   await expect(page.getByText(/^1 movimiento ·/)).toBeVisible();
 });
+
+test("si el banco no comparte cuentas, se dice y se puede reintentar (no se queda en la portada sin más)", async ({ page, baseURL }) => {
+  let cuentas = [];
+  await page.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === "/bank/aspsps") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ aspsps: [{ name: "BBVA", country: "ES" }] }) });
+    if (url.pathname === "/bank/aspsp") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ name: "BBVA", psu_types: ["personal"] }) });
+    if (url.pathname === "/bank/auth") return route.fulfill({ status: 302, headers: { location: `${baseURL}/?bank_session=sesion-2&n=${url.searchParams.get("nonce")}` } });
+    if (url.pathname === "/bank/accounts") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ accounts: cuentas }) });
+    if (url.pathname === "/bank/transactions") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ movements: cuentas.length ? [{ bankId: "t9", date: "2026-11-28", amount: -12, concept: "FRUTERIA DE PRUEBA", currency: "EUR" }] : [] }) });
+    if (url.pathname === "/bank/balance") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ balances: [] }) });
+    return route.fulfill({ status: 200, headers: cors, body: "{}" });
+  });
+  await page.addInitScript((w) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    localStorage.setItem("finz:bank:v1", JSON.stringify({ workerUrl: w, token: "t", connections: [], pending: null, auto: false }));
+  }, WORKER);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Conectar tu banco/ }).click();
+  await page.getByRole("button", { name: "BBVA" }).click();
+  await page.getByRole("button", { name: "Ir a BBVA" }).click();
+  const dlg = page.getByRole("dialog", { name: /BBVA conectado/ });
+  await expect(dlg.getByText(/no ha compartido ninguna cuenta/)).toBeVisible();
+  await expect(dlg.getByRole("button", { name: "Ver mis movimientos" })).toHaveCount(0);
+  await dlg.getByRole("button", { name: "Cerrar" }).last().click();
+  // En la portada se ve qué pasa.
+  await expect(page.getByText(/BBVA está conectado, pero aún no ha llegado ningún movimiento/)).toBeVisible();
+  await page.getByRole("button", { name: "Ver qué pasa y reintentar" }).click();
+  cuentas = [{ uid: "u9", name: "Cuenta", iban: "ES00 0000 0000 0000 9999" }];
+  await dlg.getByRole("button", { name: "Reintentar" }).click();
+  await dlg.getByRole("button", { name: "Ver mis movimientos" }).click();
+  await expect(page.getByText(/^1 movimiento ·/)).toBeVisible();
+});

@@ -132,14 +132,22 @@ export function ConectarBanco({ pedir, onIr, onClose, invitada, yaConectados = [
   );
 }
 
-/* Al volver del banco: qué cuentas seguir (si hay varias) y cómo va la descarga. */
-export function BancoConectado({ banco, cuentas, eligiendo, ocupado, msg, onElegir, onClose }) {
+/* Al volver del banco: qué cuentas seguir (si hay varias) y cómo va la descarga. El botón para
+   salir solo aparece cuando ha terminado, y si no ha llegado nada lo dice y deja reintentar: antes
+   «Ver mis movimientos» se podía pulsar mientras aún se comprobaban las cuentas, o con un error,
+   y te dejaba en la portada vacía sin saber por qué. */
+export function BancoConectado({ banco, cuentas, eligiendo, ocupado, msg, hayMovimientos = true, onElegir, onReintentar, onClose }) {
   const [sel, setSel] = useState("");
+  const fallo = !ocupado && !eligiendo && msg?.kind === "err";
+  const footer = eligiendo
+    ? <Btn kind="primary" onClick={() => onElegir(sel)}>Seguir {sel ? "esta cuenta" : "todas"}</Btn>
+    : ocupado
+      ? <Btn kind="primary" disabled><Loader2 size={14} className="animate-spin" /> Un momento…</Btn>
+      : fallo
+        ? <div className="flex gap-2">{onReintentar && <Btn kind="primary" onClick={onReintentar}>Reintentar</Btn>}<Btn onClick={onClose}>Cerrar</Btn></div>
+        : <Btn kind="primary" onClick={onClose}>{hayMovimientos ? "Ver mis movimientos" : "Cerrar"}</Btn>;
   return (
-    <Modal title={`${banco || "Tu banco"} conectado`} onClose={onClose}
-      footer={eligiendo
-        ? <Btn kind="primary" onClick={() => onElegir(sel)}>Seguir {sel ? "esta cuenta" : "todas"}</Btn>
-        : <Btn kind="primary" onClick={onClose} disabled={ocupado}>{ocupado ? "Un momento…" : "Ver mis movimientos"}</Btn>}>
+    <Modal title={`${banco || "Tu banco"} conectado`} onClose={ocupado ? undefined : onClose} footer={footer}>
       <div className="space-y-3 text-sm text-slate-600">
         <p className="flex items-center gap-2 font-medium text-emerald-700"><Check size={16} /> Permiso dado. Ya no tienes que volver al banco.</p>
         {eligiendo ? (
@@ -157,9 +165,12 @@ export function BancoConectado({ banco, cuentas, eligiendo, ocupado, msg, onEleg
               ))}
             </div>
           </>
+        ) : fallo ? (
+          <p className="rounded-xl p-3 text-sm" style={{ background: C.warnSoft, color: C.warn }}>{msg.text}</p>
         ) : (
-          <p className="flex items-center gap-2">{ocupado && <Loader2 size={15} className="animate-spin" />}{msg?.text || (ocupado ? "Bajando tus movimientos…" : "Listo.")}</p>
+          <p className="flex items-center gap-2">{ocupado && <Loader2 size={15} className="animate-spin" />}{msg?.text || (ocupado ? "Comprobando tus cuentas…" : "Listo.")}</p>
         )}
+        {ocupado && <p className="text-xs text-slate-500">La primera vez se bajan hasta dos años de movimientos: puede tardar un minuto. No cierres la app.</p>}
       </div>
     </Modal>
   );
