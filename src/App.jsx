@@ -4,7 +4,7 @@ import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, M
 import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
-import { IA_LIMITE_KEY, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
+import { IA_LIMITE_KEY, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { FiltersBar } from "./ui/filtros.jsx";
 import { ErrorBoundary } from "./ui/error-boundary.jsx";
@@ -343,8 +343,10 @@ function AppMain() {
   useEffect(() => {
     if (!booted) return;
     const byPattern = new Map();
+    // En transferencias el patrón (tu nombre, «Movimiento») agrupa cosas distintas: no se recuerda.
+    const amb = ambiguousPatterns(movs);
     for (const m of movs) {
-      if (m.omit || !m.assetName || !m.pattern) continue;
+      if (m.omit || !m.assetName || !m.pattern || needsAmount(m, amb)) continue;
       if (!byPattern.has(m.pattern)) byPattern.set(m.pattern, new Set());
       byPattern.get(m.pattern).add(m.assetName);
     }
@@ -1221,6 +1223,14 @@ function AppMain() {
   const bankIdsRef = useRef(new Set());
   useEffect(() => { bankIdsRef.current = new Set(movs.filter((m) => m.bankId).map((m) => m.bankId)); }, [movs]);
 
+  // Tus cuentas (sus IBAN): lo que va a una de ellas es un traspaso, no un gasto.
+  const ibansPropios = useMemo(() => (bankCfg.connections || []).map((c) => c.accountIban).filter(Boolean), [bankCfg.connections]);
+  // Al llegar movimientos nuevos, la otra mitad de un traspaso que ya tenías sin clasificar
+  // (salió ayer de una cuenta, hoy entra en la otra) pasa también a «Traspasos entre cuentas».
+  const juntarConTraspasos = (fresh, applied) => {
+    const viejos = emparejarTraspasos(fresh, movs).existing;
+    setMovs((ms) => [...(viejos.size ? ms.map((m) => (viejos.has(m.id) ? { ...m, category: "Traspasos entre cuentas", assetName: undefined, splits: null, confirmed: true } : m)) : ms), ...applied]);
+  };
   // Ingesta común: mapea, deduplica por id de banco, clasifica y añade. Devuelve nº nuevos.
   const ingestBankMovements = useCallback((list, sourceLabel) => {
     const existing = bankIdsRef.current;
@@ -1265,22 +1275,24 @@ function AppMain() {
         at: Date.now(), // cuándo llegó: decide si su saldo es más nuevo que el leído del banco
         category: null, assetName: undefined, splits: null, groupIds: [], confirmed: false,
         ...(r.accountUid ? { accountUid: r.accountUid } : {}),
+        ...(r.cpIban ? { cpIban: String(r.cpIban) } : {}),
+        ...(r.detalle ? { detalle: String(r.detalle).slice(0, 140) } : {}),
         ...(r.currency && r.currency !== "EUR" ? { currency: r.currency } : {}),
       };
     });
     if (!fresh.length) return 0;
     for (const m of fresh) if (m.bankId) existing.add(m.bankId); // visible ya para la siguiente ingesta
-    const dec = classifyForImport(fresh, movs, rules, { materialidad, assetMem, vivienda: viviendaPorDefecto(assets, movs), preguntarSinPista: !!aiOn });
+    const dec = classifyForImport(fresh, movs, rules, { materialidad, assetMem, vivienda: viviendaPorDefecto(assets, movs), preguntarSinPista: !!aiOn, ibansPropios });
     // En otra moneda o sin fecha no se da por bueno: el importe se sumaría como si fueran euros
     // (o en un día que no es). Queda «por revisar», donde se puede convertir el importe.
     const applied = fresh.map((m) => { const x = dec.get(m.id); return { ...m, category: x.cat, assetName: x.asset || undefined, confirmed: m.currency || m.sinFecha ? false : x.confirmed }; });
     for (const n of new Set(applied.map((a) => a.assetName).filter(Boolean))) ensureAsset(n);
-    setMovs((ms) => [...ms, ...applied]);
+    juntarConTraspasos(fresh, applied);
     const pend = applied.filter((m) => m.confirmed === false).length;
     if (pend > 0) { aiAutoRanRef.current = false; setPendingNotice(pend); }
     return fresh.length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [movs, rules, materialidad, assetMem, assets, aiOn]);
+  }, [movs, rules, materialidad, assetMem, assets, aiOn, ibansPropios]);
 
   // Candado: todas las sincronizaciones pasan por la misma cola. Es la segunda mitad de la
   // corrección de duplicados: aunque el ref de ids ya cierra la carrera, dos descargas
@@ -1700,7 +1712,7 @@ function AppMain() {
         }
         return base;
       });
-      const decByMov = classifyForImport(fresh, movs, rules, { materialidad, assetMem, vivienda: viviendaPorDefecto(assets, movs), preguntarSinPista: !!aiOn });
+      const decByMov = classifyForImport(fresh, movs, rules, { materialidad, assetMem, vivienda: viviendaPorDefecto(assets, movs), preguntarSinPista: !!aiOn, ibansPropios });
       // Aplicar a los movimientos
       const assetNames = new Set();
       const applied = fresh.map((m) => {
@@ -1749,7 +1761,7 @@ function AppMain() {
         }
         return extra.length ? [...extra, ...rs] : rs;
       });
-      setMovs((ms) => [...ms, ...applied]);
+      juntarConTraspasos(fresh, applied);
       if (sampleRef.current) { setGroups((gs) => (gs.length ? gs : SAMPLE_GROUPS.map((g) => ({ ...g })))); sampleRef.current = false; }
       const pend = applied.filter((m) => m.confirmed === false).length;
       setImp(null);
@@ -1802,7 +1814,17 @@ function AppMain() {
           if (ent && ent.length >= 5 && !ENTITY_STOP.has(ent)) addRule(ent, c.cat, c.asset);
           else addRule(c.pattern, c.cat, c.asset);
         } else {
-          addRule(c.pattern, c.cat, c.asset);
+          // Ya hay una regla tuya para ese concepto que dice otra cosa (tu nombre: los traspasos
+          // van a «Traspasos» y esto a «Ahorro»). Antes no se aprendía nada y el mes siguiente
+          // volvía a quedar pendiente: ahora se aprende atado al importe de lo que acabas de clasificar.
+          const choca = rs.some((r) => r.k === c.pattern && r.scope === "personal" && r.cat !== c.cat);
+          if (choca) {
+            for (const m of movs.filter((x) => x.pattern === c.pattern && !x.confirmed)) {
+              const a = Math.abs(m.amount);
+              const nr = { k: c.pattern, cat: c.cat, asset: c.asset || undefined, prio: PRIO.personal, scope: "personal", sign: m.amount < 0 ? "-" : "+", min: Math.floor(a * 85) / 100, max: Math.ceil(a * 115) / 100 };
+              if (!rs.some((r) => ruleId(r) === ruleId(nr)) && !extra.some((e) => ruleId(e) === ruleId(nr))) extra.push(nr);
+            }
+          } else addRule(c.pattern, c.cat, c.asset);
         }
       }
       return extra.length ? [...extra, ...rs] : rs;
