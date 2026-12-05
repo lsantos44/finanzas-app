@@ -26,3 +26,18 @@ describe("saldo al día", () => {
     expect(computeBankSaldo([], [])).toBeNull();
   });
 });
+
+describe("saldo con varios movimientos del mismo día llegados juntos", () => {
+  // La revisión del servidor los trae a la vez; el banco los manda del más nuevo al más viejo.
+  const lote = T("14:00");
+  const mk = (id, amount, bs) => ({ bankId: id, file: "CaixaBank", date: D("2026-11-11"), amount, bs, at: lote });
+  it("toma el saldo tras el último, no tras el primero de la lista", () => {
+    // 1200 → −30 → 1170 → −20 → 1150 → +100 → 1250 (llegan en orden inverso)
+    const movs = [manual, mk("c", 100, 1250), mk("b", -20, 1150), mk("a", -30, 1170)];
+    expect(computeBankSaldo([conn], movs)).toMatchObject({ amount: 1250 });
+  });
+  it("también si llegan en orden", () => {
+    const movs = [manual, mk("a", -30, 1170), mk("b", -20, 1150), mk("c", 100, 1250)];
+    expect(computeBankSaldo([conn], movs)).toMatchObject({ amount: 1250 });
+  });
+});

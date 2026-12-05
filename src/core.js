@@ -3931,6 +3931,23 @@ function conciliar(movs, conn) {
 }
 
 // Saldo del banco al día (ver el comentario en App, junto a su uso).
+/* El último movimiento de verdad, para tomar su saldo. Los que llegan juntos (la revisión del
+   servidor trae varios del mismo día a la vez) no tienen orden fiable: el banco suele mandarlos
+   del más nuevo al más viejo, y se tomaba el saldo tras el MÁS VIEJO del día, que no es el actual.
+   Se reconstruye la cadena: el saldo anterior a cada uno es su saldo menos su importe; el último
+   es aquel cuyo saldo no es el «anterior» de ningún otro. Si no se puede saber, null. */
+function ultimoConSaldo(nuevos) {
+  const ult = nuevos[nuevos.length - 1];
+  const mismos = nuevos.filter((m) => m.date - ult.date === 0 && (m.at || 0) === (ult.at || 0));
+  if (mismos.length < 2) return null;
+  const conSaldo = mismos.filter((m) => typeof m.bs === "number");
+  if (conSaldo.length !== mismos.length) return null;
+  const c = (v) => Math.round(v * 100);
+  const previos = new Map();
+  for (const m of conSaldo) { const k = c(m.bs - m.amount); previos.set(k, (previos.get(k) || 0) + 1); }
+  const finales = conSaldo.filter((m) => !previos.has(c(m.bs)));
+  return finales.length === 1 ? finales[0] : null;
+}
 function computeBankSaldo(connections, movs) {
   const conns = (connections || []).filter((c) => typeof c.balance === "number");
   if (!conns.length) return null;
@@ -3948,7 +3965,7 @@ function computeBankSaldo(connections, movs) {
     const nuevos = movs.filter((m) => deLaConexion(m) && (m.at && c.balanceRead ? m.at > c.balanceRead : dia(m.date) > baseDia));
     if (!nuevos.length) { total += c.balance; continue; }
     nuevos.sort((a, b) => (a.date - b.date) || ((a.at || 0) - (b.at || 0)));
-    const ult = nuevos[nuevos.length - 1];
+    const ult = ultimoConSaldo(nuevos) || nuevos[nuevos.length - 1];
     if (typeof ult.bs === "number") total += ult.bs;
     else if (despues.length) { total += base + despues.reduce((s, m) => s + m.amount, 0); estimado = true; }
     else { total += c.balance; continue; }
