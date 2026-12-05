@@ -1,4 +1,4 @@
-import { aiExplicarInversiones } from "../core.js";
+import { aiExplicarInversiones, pareceCortada } from "../core.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /* El «por qué» del cierre: se pide solo, una vez por sesión, en cuanto la app sabe que el día ha
@@ -40,12 +40,16 @@ export function usePorQueCierre({ c, ai, aiOn, guardada, onGuardar }) {
   // falla, no se reintenta en bucle (queda el botón). Se espera un poco por si llega la copia del
   // servidor con la explicación que ya pidió otro dispositivo.
   useEffect(() => {
-    if (!c || !aiOn || !c.notable || c.enCurso || iaHoy?.texto || pidiendo || !c.paraIA?.length) return;
+    // Una explicación guardada a medias (de antes del arreglo, o de un proveedor que corta sin
+    // avisar) se vuelve a pedir sola, una vez por sesión.
+    const corta = !!iaHoy?.texto && pareceCortada(iaHoy.texto);
+    if (!c || !aiOn || !c.notable || c.enCurso || (iaHoy?.texto && !corta) || pidiendo || !c.paraIA?.length) return;
+    const clave = corta ? IA_KEY + ":corta" : IA_KEY;
     let intentado = null;
-    try { intentado = sessionStorage.getItem(IA_KEY); } catch { /* sin almacenamiento */ }
+    try { intentado = sessionStorage.getItem(clave); } catch { /* sin almacenamiento */ }
     if (intentado === c.sesion) return;
     const t = setTimeout(() => {
-      try { sessionStorage.setItem(IA_KEY, c.sesion); } catch { /* sigue */ }
+      try { sessionStorage.setItem(clave, c.sesion); } catch { /* sigue */ }
       pedirRef.current();
     }, 4000);
     return () => clearTimeout(t);

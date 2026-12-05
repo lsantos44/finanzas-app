@@ -2274,8 +2274,14 @@ function AppMain() {
     const cs = (bankCfg.connections || []).filter((c) => typeof c.balance === "number");
     if (!cs.length) return null;
     const leido = Math.max(0, ...cs.map((c) => c.balanceRead || 0));
-    return { leido, fallo: !!bankStatus?.failed || !!bankStatus?.expired, viejo: leido > 0 && Date.now() - leido > 24 * 3600000 };
-  }, [bankCfg, bankStatus]);
+    // La revisión de tu servidor (cada pocas horas) no vuelve a leer el saldo, pero sí mira si hay
+    // movimientos nuevos, y los que trae ya ajustan el saldo (con el saldo tras cada movimiento).
+    // Si fue limpia y es posterior, el saldo está comprobado a esa hora: antes la etiqueta decía
+    // «Del banco, 00:53» con «Banco sincronizado hace 20 min» arriba, y parecía viejo.
+    const cronOk = cronInfo && cronInfo.at && !(cronInfo.errores || []).length && !cronInfo.limite ? cronInfo.at : 0;
+    const comprobado = Math.max(leido, cronOk);
+    return { leido: comprobado, revisado: cronOk > leido, fallo: !!bankStatus?.failed || !!bankStatus?.expired, viejo: comprobado > 0 && Date.now() - comprobado > 24 * 3600000 };
+  }, [bankCfg, bankStatus, cronInfo]);
 
   const createGroupFromProposal = useCallback((p) => {
     setGroups((gs) => {

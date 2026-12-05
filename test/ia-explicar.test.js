@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aiExplicarInversiones } from "../src/core.js";
+import { aiExplicarInversiones, pareceCortada } from "../src/core.js";
 
 // Datos inventados. Lo que se manda a la IA para explicar el cierre de un día.
 const items = [
   { nombre: "Fondo Tecnología Ejemplo", isin: "IE00TEST0001", tipo: "fondo", pct: 0.052, fecha: "2026-11-27" },
   { nombre: "Empresa Uno", ticker: "UNO.PA", tipo: "accion", pct: -0.019, fecha: "2026-12-01" },
 ];
-const respuesta = (annotations) => ({ ok: true, json: async () => ({ choices: [{ message: { content: "Contexto.\n- **Empresa Uno** (−1,9 %): motivo", annotations } }] }) });
+const respuesta = (annotations) => ({ ok: true, json: async () => ({ choices: [{ message: { content: "Contexto.\n- **Empresa Uno** (−1,9 %): motivo.", annotations } }] }) });
 
 describe("explicar el cierre del día", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -34,6 +34,20 @@ describe("explicar el cierre del día", () => {
     expect(cuerpos[1].max_tokens).toBeGreaterThan(cuerpos[0].max_tokens);
     expect(cuerpos[1].reasoning).toEqual({ effort: "low" });
     expect(r.texto).toMatch(/motivo completo\.$/);
+  });
+  it("detecta un texto a medias aunque el proveedor diga que ha terminado", async () => {
+    expect(pareceCortada("Contexto.\n- **Vertiv** (+4,1 %): subió tras")).toBe(true);
+    expect(pareceCortada("Contexto.\n- **Vertiv (+4,1 %): subió.")).toBe(true);
+    expect(pareceCortada("Contexto.\n- **Vertiv** (+4,1 %): subió por sus resultados.")).toBe(false);
+    expect(pareceCortada("- **Fondo** (+1 %): se movió con el mercado (sector tecnológico)")).toBe(false);
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      n++;
+      return { ok: true, json: async () => ({ choices: [{ finish_reason: "stop", message: { content: n === 1 ? "Contexto.\n- **Vertiv** (+4,1 %): subió tras" : "Contexto.\n- **Vertiv** (+4,1 %): subió por sus resultados." } }] }) };
+    }));
+    const r = await aiExplicarInversiones({ provider: "openai_compat", baseUrl: "https://openrouter.ai/api/v1", model: "m", apiKey: "k" }, { desde: "2026-12-04", hasta: "2026-12-04", items });
+    expect(n).toBe(2);
+    expect(r.texto).toMatch(/resultados\.$/);
   });
   it("si la búsqueda no trae fuentes, lo dice", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => respuesta([])));
