@@ -35,6 +35,19 @@ describe("explicar el cierre del día", () => {
     expect(cuerpos[1].reasoning).toEqual({ effort: "low" });
     expect(r.texto).toMatch(/motivo completo\.$/);
   });
+  it("si el segundo intento falla, se queda el primero y dice por qué", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      n++;
+      if (n === 1) return { ok: true, json: async () => ({ choices: [{ finish_reason: "length", message: { content: "Contexto.\n- **Empresa Uno** (−1,9 %): cayó con" } }] }) };
+      const cuerpo = { error: { message: "Insufficient credits" } };
+      return { ok: false, status: 402, json: async () => cuerpo, text: async () => JSON.stringify(cuerpo) };
+    }));
+    const r = await aiExplicarInversiones({ provider: "openai_compat", baseUrl: "https://openrouter.ai/api/v1", model: "m", apiKey: "k" }, { desde: "2026-12-01", hasta: "2026-12-01", items });
+    expect(n).toBe(2);
+    expect(r.texto).toMatch(/^Contexto\./);
+    expect(r.texto).toMatch(/cortada y al volver a pedirla ha fallado: .+/);
+  });
   it("detecta un texto a medias aunque el proveedor diga que ha terminado", async () => {
     expect(pareceCortada("Contexto.\n- **Vertiv** (+4,1 %): subió tras")).toBe(true);
     expect(pareceCortada("Contexto.\n- **Vertiv (+4,1 %): subió.")).toBe(true);

@@ -25,7 +25,7 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir, guardada, onGuardar }) 
   // Plegable: plegado se ve una línea con el total; se recuerda cómo lo dejaste.
   const [abierto, setAbierto] = useState(() => { try { return localStorage.getItem(ABIERTO_KEY) === "1"; } catch { return false; } });
   const alternar = () => setAbierto((x) => { try { localStorage.setItem(ABIERTO_KEY, x ? "0" : "1"); } catch { /* sigue */ } return !x; });
-  const { iaHoy, pidiendo, pedir } = usePorQueCierre({ c, ai, aiOn, guardada, onGuardar });
+  const { iaHoy, pidiendo, pedir, fallo } = usePorQueCierre({ c, ai, aiOn, guardada, onGuardar });
   if (!c) return null;
   const max = Math.max(...c.plataformas.map((g) => Math.abs(g.hoy)), 1);
   return (
@@ -64,10 +64,10 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir, guardada, onGuardar }) 
       {aiOn && c.notable && (
         <div className="mt-3 rounded-xl p-3" style={{ background: C.surfaceAlt }}>
           <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold" style={{ color: C.accent }}><Sparkles size={13} /> Por qué</div>
-          {iaHoy?.texto ? <><div className="text-sm"><TextoIA texto={iaHoy.texto} /></div><p className="mt-1 text-[10px] text-slate-400">{iaHoy.conWeb === false ? "Resumen de tu IA sin búsqueda web (contexto general)" : "Resumen de tu IA con búsqueda web"} · puede equivocarse · <button type="button" className="underline" onClick={pedir} disabled={pidiendo}>Volver a pedir</button></p></>
+          {iaHoy?.texto ? <><div className="text-sm"><TextoIA texto={iaHoy.texto} /></div>{pidiendo ? <p className="mt-1 text-xs text-slate-500">Volviendo a pedirla…</p> : fallo && <p className="mt-1 text-xs" style={{ color: C.expense }}>No se ha podido volver a pedir: {fallo}</p>}<p className="mt-1 text-[10px] text-slate-400">{iaHoy.conWeb === false ? "Resumen de tu IA sin búsqueda web (contexto general)" : "Resumen de tu IA con búsqueda web"} · puede equivocarse · <button type="button" className="underline" onClick={pedir} disabled={pidiendo}>Volver a pedir</button></p></>
             : pidiendo ? <p className="text-xs text-slate-500">Buscando las noticias del día…</p>
             : c.enCurso ? <p className="text-xs text-slate-500">Lo explicaré al cierre de EE. UU. (22:00).</p>
-            : <p className="text-xs text-slate-500">{iaHoy?.error ? `No se pudo: ${iaHoy.error}. ` : ""}<button type="button" className="underline" onClick={pedir}>Explicármelo</button></p>}
+            : <p className="text-xs text-slate-500">{iaHoy?.error || fallo ? `No se pudo: ${iaHoy?.error || fallo}. ` : ""}<button type="button" className="underline" onClick={pedir}>Explicármelo</button></p>}
         </div>
       )}
       </>}

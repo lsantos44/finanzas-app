@@ -3474,13 +3474,21 @@ async function aiExplicarInversiones(aiCfg, { desde, hasta, items }) {
   // quedaba a medias (la de Vertiv acababa en mitad de la frase). Se repite una vez con más
   // margen y pidiendo poco razonamiento; si aun así se corta, se dice.
   const cortada = (st) => st === "length" || st === "max_tokens";
+  let fallo2 = null;
   if (cortada(stop) || !text || pareceCortada(text)) {
     const extra2 = aiCfg && aiCfg.provider !== "claude" && esOpenRouter(aiCfg) ? { ...(extra || {}), reasoning: { effort: "low" } } : extra;
-    const r2 = await aiText(aiCfg, { system, user, maxTokens: 8000, webTools, model: AI_MODEL.chat, extra: extra2 });
-    if (r2.text) ({ text, citas, stop } = r2);
+    // Si el segundo intento falla (sin saldo para tanto texto, límite del proveedor…), se queda
+    // el primero con el aviso y el motivo: antes se perdía todo y no se veía por qué.
+    try {
+      const r2 = await aiText(aiCfg, { system, user, maxTokens: 6000, webTools, model: AI_MODEL.chat, extra: extra2 });
+      if (r2.text) ({ text, citas, stop } = r2);
+    } catch (e) {
+      if (!text) throw e;
+      fallo2 = e?.message || String(e);
+    }
   }
   if (!text) throw new Error("La IA no ha devuelto ninguna explicación.");
-  if (cortada(stop) || pareceCortada(text)) text += "\n\n(La respuesta ha llegado cortada. Pulsa «Volver a pedir».)";
+  if (cortada(stop) || pareceCortada(text)) text += fallo2 ? `\n\n(La respuesta ha llegado cortada y al volver a pedirla ha fallado: ${fallo2})` : "\n\n(La respuesta ha llegado cortada. Pulsa «Volver a pedir».)";
   // Con OpenRouter se sabe si la búsqueda trajo algo (vienen las fuentes citadas).
   return { texto: text, conWeb: web && (citas == null ? true : citas > 0) };
 }
