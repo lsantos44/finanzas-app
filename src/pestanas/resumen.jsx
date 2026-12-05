@@ -74,7 +74,7 @@ function CierreMesCard({ cierre, onDrill }) {
               {(() => {
                 const d = new Date(cierre.saldoInfo.leido), hoy = new Date();
                 const cuando = d.toDateString() === hoy.toDateString() ? `hoy ${d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}` : d.toLocaleDateString("es-ES", { day: "numeric", month: "short" }) + ` ${d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}`;
-                return `${cierre.saldoEstimado ? "Leído del banco " : "Del banco, "}${cuando}${cierre.saldoInfo.fallo ? " · no se ha podido actualizar" : cierre.saldoInfo.viejo ? " · sin actualizar" : ""}`;
+                return `${cierre.saldoInfo.revisado ? "Del banco, comprobado " : cierre.saldoEstimado ? "Leído del banco " : "Del banco, "}${cuando}${cierre.saldoInfo.fallo ? " · no se ha podido actualizar" : cierre.saldoInfo.viejo ? " · sin actualizar" : ""}`;
               })()}
             </div>
           )}

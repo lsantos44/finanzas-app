@@ -3415,7 +3415,7 @@ const EXPLICAR_INV_BASE = [
   "Recibes una sesión de bolsa (un día, con su fecha completa) o un periodo, y una lista de productos (acciones o fondos) con su variación de precio. En un día, la variación es frente al cierre anterior de cada producto; los fondos publican su valor con 1–2 días de retraso, así que su fecha puede ser anterior y viene indicada.",
   "Responde con: una frase de contexto de mercado y luego una viñeta por producto (\"- **Nombre** (+x %): motivo concreto\"), máximo 2 frases cada una.",
   "Las fechas que recibes son correctas y completas: no las cuestiones ni hagas preguntas ni pidas confirmación. Responde siempre con ese formato.",
-  "No inventes cifras ni noticias, ni des recomendaciones de compra o venta. Máximo 180 palabras. Sin introducciones ni despedidas.",
+  "No inventes cifras ni noticias, ni des recomendaciones de compra o venta. Máximo 180 palabras. Sin introducciones ni despedidas. Termina cada frase con punto.",
 ].join(" ");
 const EXPLICAR_INV_WEB = " Junto a la pregunta te llegan resultados de una búsqueda web: úsalos para dar el motivo concreto de cada producto (resultados, guías, contratos, tipos de interés, sector, mercado). Si para un producto no hay nada claro, di «sin noticias concretas; se movió con el sector/mercado». No digas que no puedes buscar en la web.";
 const EXPLICAR_INV_SIN_WEB = " Este proveedor no tiene búsqueda web: empieza la frase de contexto con «Sin búsqueda web:» y explica cada movimiento con lo que sabes del sector y del mercado, sin inventar noticias concretas. No lo repitas en cada viñeta.";
@@ -3450,6 +3450,14 @@ async function openRouterSaldo(cfg) {
 
 /* `desde` y `hasta`: fechas ISO (AAAA-MM-DD). Si son la misma, es una sesión de un día. Cada
    producto puede traer su `fecha` (la de su último precio): los fondos van con retraso. */
+/* ¿Texto a medias? Acaba en mitad de una frase (letra, número, coma, dos puntos…) o deja una
+   negrita sin cerrar. Algunos proveedores cortan sin decirlo (finish_reason «stop»). */
+function pareceCortada(texto) {
+  const t = String(texto || "").replace(/\n\n\(La respuesta ha llegado cortada[^)]*\)\s*$/, "").trim();
+  if (!t) return false;
+  if ((t.match(/\*\*/g) || []).length % 2) return true;
+  return /[\p{L}\d,:;(\-–—]$/u.test(t);
+}
 async function aiExplicarInversiones(aiCfg, { desde, hasta, items }) {
   if (!items?.length) throw new Error("No hay productos que explicar.");
   const dia = desde === hasta;
@@ -3466,13 +3474,13 @@ async function aiExplicarInversiones(aiCfg, { desde, hasta, items }) {
   // quedaba a medias (la de Vertiv acababa en mitad de la frase). Se repite una vez con más
   // margen y pidiendo poco razonamiento; si aun así se corta, se dice.
   const cortada = (st) => st === "length" || st === "max_tokens";
-  if (cortada(stop) || !text) {
+  if (cortada(stop) || !text || pareceCortada(text)) {
     const extra2 = aiCfg && aiCfg.provider !== "claude" && esOpenRouter(aiCfg) ? { ...(extra || {}), reasoning: { effort: "low" } } : extra;
     const r2 = await aiText(aiCfg, { system, user, maxTokens: 8000, webTools, model: AI_MODEL.chat, extra: extra2 });
     if (r2.text) ({ text, citas, stop } = r2);
   }
   if (!text) throw new Error("La IA no ha devuelto ninguna explicación.");
-  if (cortada(stop)) text += "\n\n(La respuesta ha llegado cortada. Pulsa «Volver a pedir».)";
+  if (cortada(stop) || pareceCortada(text)) text += "\n\n(La respuesta ha llegado cortada. Pulsa «Volver a pedir».)";
   // Con OpenRouter se sabe si la búsqueda trajo algo (vienen las fuentes citadas).
   return { texto: text, conWeb: web && (citas == null ? true : citas > 0) };
 }
@@ -4105,6 +4113,7 @@ export {
   esOpenRouter,
   openRouterSaldo,
   aiExplicarInversiones,
+  pareceCortada,
   IA_LIMITE_KEY,
   sumarGastoIA,
   juntarGastoIA,
