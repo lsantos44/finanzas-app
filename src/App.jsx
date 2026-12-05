@@ -374,6 +374,7 @@ function AppMain() {
       setRules((rs) => rs.map((r) => (renombres.has(r.asset) ? { ...r, asset: renombres.get(r.asset) } : r)));
     }
   }, [assets, booted]);
+  const guardarCierreIA = useCallback((v) => setInversiones((x) => ({ ...x, cierreIA: v })), []);
   const forgetAssetMem = useCallback((pattern) => setAssetMem((p) => { const n = { ...p }; delete n[pattern]; return n; }), []);
   const forgetAllAssetMem = useCallback(() => setAssetMem({}), []);
 
@@ -2679,7 +2680,7 @@ function AppMain() {
               acciones={{ ...(bankCfg.workerUrl && bankCfg.token && !(bankCfg.connections || []).length ? { banco: abrirConexionBanco } : {}), instalar: () => setGuiaInstalar(true), importar: () => document.getElementById("finz-importar")?.click(), pendientes: () => setPendingOpen(true), copia: exportJSON, ia: () => setSettingsOpen("ia"), inversiones: () => setTab("inversiones") }} />
           )}
           {guiaInstalar && <GuiaInstalar onClose={() => setGuiaInstalar(false)} tieneDatos={movs.length > 0} />}
-          {tab === "resumen" && agg && <Suspense fallback={null}><LineaCierre inversiones={inversiones} movs={movs} onAbrir={() => setTab("inversiones")} /></Suspense>}
+          {tab === "resumen" && agg && <Suspense fallback={null}><LineaCierre inversiones={inversiones} movs={movs} ai={ai} aiOn={aiOn} onGuardarIA={guardarCierreIA} onAbrir={() => setTab("inversiones")} /></Suspense>}
           {tab === "resumen" && agg && (
             <ResumenTab agg={agg} allAgg={allAgg} granularity={granularity} setGranularity={setGranularity} onDrill={setDrill} onPickMonth={onPickMonth}
               outlierMovs={outlierMovs} recurring={recurring} monthlySpark={monthlySpark} saldoSerie={saldoSerie} momDelta={momDelta} alerts={alerts} cierre={cierre && saldoInfo && cierre.saldoReal ? { ...cierre, saldoInfo } : cierre} onOpenPending={() => setPendingOpen(true)} onDismissAlert={dismissAlert} />
