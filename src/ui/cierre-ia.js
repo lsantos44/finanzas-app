@@ -9,16 +9,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export const IA_KEY = "finz:cierre-ia:v2";
 const leerIA = () => { try { return JSON.parse(localStorage.getItem(IA_KEY) || "null"); } catch { return null; } };
 const enMarcha = new Map(); // sesión -> promesa: si la línea y la tarjeta piden a la vez, una sola petición
+// sesión -> motivo del último fallo. Fuera del componente para que la línea del Resumen y la
+// tarjeta lo vean aunque se monten después: antes el error quedaba tapado por la explicación
+// guardada (a medias) y parecía que «Volver a pedir» no hacía nada.
+const fallos = new Map();
 
 export function usePorQueCierre({ c, ai, aiOn, guardada, onGuardar }) {
   const [iaLocal, setIa] = useState(leerIA);
   const [pidiendo, setPidiendo] = useState(false);
+  const [, setVersion] = useState(0);
   const ia = guardada && (!iaLocal || guardada.sesion >= iaLocal.sesion) ? guardada : iaLocal;
   const iaHoy = ia && c && ia.sesion === c.sesion ? ia : null;
   const pedir = useCallback(async () => {
     if (!c?.paraIA?.length) return;
     const sesion = c.sesion;
     setPidiendo(true);
+    fallos.delete(sesion);
     try {
       let p = enMarcha.get(sesion);
       if (!p) {
@@ -30,7 +36,12 @@ export function usePorQueCierre({ c, ai, aiOn, guardada, onGuardar }) {
       try { localStorage.setItem(IA_KEY, JSON.stringify(v)); } catch { /* sin espacio */ }
       setIa(v);
       onGuardar?.(v);
-    } catch (e) { setIa({ sesion, error: e.message }); }
+    } catch (e) {
+      const msg = e?.message || String(e);
+      fallos.set(sesion, msg);
+      setIa({ sesion, error: msg });
+      setVersion((n) => n + 1);
+    }
     finally { setPidiendo(false); }
   }, [c?.sesion, c?.paraIA, ai, onGuardar]);
   // Por ref: `onGuardar` suele llegar nuevo en cada render y reiniciaría la espera sin fin.
@@ -54,5 +65,6 @@ export function usePorQueCierre({ c, ai, aiOn, guardada, onGuardar }) {
     }, 4000);
     return () => clearTimeout(t);
   }, [c?.sesion, c?.notable, c?.enCurso, aiOn, iaHoy?.texto]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { iaHoy, pidiendo, pedir };
+  const fallo = c && !pidiendo ? fallos.get(c.sesion) || null : null;
+  return { iaHoy, pidiendo, pedir, fallo };
 }
