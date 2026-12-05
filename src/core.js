@@ -3460,8 +3460,19 @@ async function aiExplicarInversiones(aiCfg, { desde, hasta, items }) {
   const web = aiSupportsWeb(aiCfg);
   const webTools = web && (!aiCfg || aiCfg.provider === "claude") ? [{ type: "web_search_20250305", name: "web_search", max_uses: 4 }] : null;
   const extra = web && aiCfg && aiCfg.provider !== "claude" ? { plugins: [{ id: "web", max_results: 5 }] } : null;
-  const { text, citas } = await aiText(aiCfg, { system: EXPLICAR_INV_BASE + (web ? EXPLICAR_INV_WEB : EXPLICAR_INV_SIN_WEB), user, maxTokens: 2500, webTools, model: AI_MODEL.chat, extra });
+  const system = EXPLICAR_INV_BASE + (web ? EXPLICAR_INV_WEB : EXPLICAR_INV_SIN_WEB);
+  let { text, citas, stop } = await aiText(aiCfg, { system, user, maxTokens: 4000, webTools, model: AI_MODEL.chat, extra });
+  // Cortada: los modelos que «razonan» gastan parte del límite pensando y la explicación se
+  // quedaba a medias (la de Vertiv acababa en mitad de la frase). Se repite una vez con más
+  // margen y pidiendo poco razonamiento; si aun así se corta, se dice.
+  const cortada = (st) => st === "length" || st === "max_tokens";
+  if (cortada(stop) || !text) {
+    const extra2 = aiCfg && aiCfg.provider !== "claude" && esOpenRouter(aiCfg) ? { ...(extra || {}), reasoning: { effort: "low" } } : extra;
+    const r2 = await aiText(aiCfg, { system, user, maxTokens: 8000, webTools, model: AI_MODEL.chat, extra: extra2 });
+    if (r2.text) ({ text, citas, stop } = r2);
+  }
   if (!text) throw new Error("La IA no ha devuelto ninguna explicación.");
+  if (cortada(stop)) text += "\n\n(La respuesta ha llegado cortada. Pulsa «Volver a pedir».)";
   // Con OpenRouter se sabe si la búsqueda trajo algo (vienen las fuentes citadas).
   return { texto: text, conWeb: web && (citas == null ? true : citas > 0) };
 }

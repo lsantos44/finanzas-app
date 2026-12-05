@@ -22,6 +22,19 @@ describe("explicar el cierre del día", () => {
     expect(cuerpo.messages[0].content).toMatch(/no hagas preguntas|no las cuestiones/i);
     expect(r.conWeb).toBe(true);
   });
+  it("si la respuesta llega cortada, se repite con más margen y poco razonamiento", async () => {
+    const cuerpos = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u, init) => {
+      cuerpos.push(JSON.parse(init.body));
+      const corta = cuerpos.length === 1;
+      return { ok: true, json: async () => ({ choices: [{ finish_reason: corta ? "length" : "stop", message: { content: corta ? "Contexto.\n- **Empresa Uno** (−1,9 %): por" : "Contexto.\n- **Empresa Uno** (−1,9 %): motivo completo." } }] }) };
+    }));
+    const r = await aiExplicarInversiones({ provider: "openai_compat", baseUrl: "https://openrouter.ai/api/v1", model: "m", apiKey: "k" }, { desde: "2026-12-01", hasta: "2026-12-01", items });
+    expect(cuerpos).toHaveLength(2);
+    expect(cuerpos[1].max_tokens).toBeGreaterThan(cuerpos[0].max_tokens);
+    expect(cuerpos[1].reasoning).toEqual({ effort: "low" });
+    expect(r.texto).toMatch(/motivo completo\.$/);
+  });
   it("si la búsqueda no trae fuentes, lo dice", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => respuesta([])));
     const r = await aiExplicarInversiones({ provider: "openai_compat", baseUrl: "https://openrouter.ai/api/v1", model: "m", apiKey: "k" }, { desde: "2026-12-01", hasta: "2026-12-01", items });

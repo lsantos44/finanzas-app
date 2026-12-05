@@ -1,4 +1,5 @@
-import { C, aiExplicarInversiones, fmtE0, tnum } from "../core.js";
+import { C, fmtE0, tnum } from "../core.js";
+import { usePorQueCierre } from "../ui/cierre-ia.js";
 import { Card } from "../ui/comunes.jsx";
 import { cierreDelDia, textoProximo } from "../inversiones.js";
 import { TextoIA } from "./inversiones-panel.jsx";
@@ -8,10 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 /* Cierre del día, siempre arriba de Inversiones: el último cierre (con su fecha y cuándo llega
    el siguiente), cuánto se ha movido cada plataforma y, los días con un movimiento notable, por qué (tu IA con búsqueda
    web, una vez por sesión; solo nombres y porcentajes, nunca tus importes). */
-// v2: la explicación anterior iba sin año y sin la fecha de cada fondo; se vuelve a pedir.
-const IA_KEY = "finz:cierre-ia:v2";
 const ABIERTO_KEY = "finz:cierre-abierto";
-const leerIA = () => { try { return JSON.parse(localStorage.getItem(IA_KEY) || "null"); } catch { return null; } };
 const pct = (v) => (v == null || !isFinite(v) ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toLocaleString("es-ES", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %`);
 const eur = (v) => `${v > 0.5 ? "+" : v < -0.5 ? "−" : ""}${fmtE0(Math.abs(v))}`;
 const color = (v) => (v == null || Math.abs(v) < 0.5 ? C.muted : v > 0 ? C.income : C.expense);
@@ -24,38 +22,10 @@ export function CierreDia({ a, datos, ai, aiOn, onAbrir, guardada, onGuardar }) 
   const [, setTic] = useState(0);
   useEffect(() => { const t = setInterval(() => setTic((x) => x + 1), 5 * 60000); return () => clearInterval(t); }, []);
   const c = useMemo(() => cierreDelDia(a, datos), [a, datos, Math.floor(Date.now() / 300000)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [iaLocal, setIa] = useState(leerIA);
-  const ia = guardada && (!iaLocal || guardada.sesion >= iaLocal.sesion) ? guardada : iaLocal;
   // Plegable: plegado se ve una línea con el total; se recuerda cómo lo dejaste.
   const [abierto, setAbierto] = useState(() => { try { return localStorage.getItem(ABIERTO_KEY) === "1"; } catch { return false; } });
   const alternar = () => setAbierto((x) => { try { localStorage.setItem(ABIERTO_KEY, x ? "0" : "1"); } catch { /* sigue */ } return !x; });
-  const [pidiendo, setPidiendo] = useState(false);
-  const iaHoy = ia && c && ia.sesion === c.sesion ? ia : null;
-  // «Por qué», solo los días con un movimiento notable y con la sesión ya cerrada (EE. UU.
-  // incluido), una vez por sesión. Si falla, no se reintenta en bucle: queda el botón.
-  useEffect(() => {
-    if (!c || !aiOn || !c.notable || c.enCurso || iaHoy || pidiendo || !c.paraIA.length) return;
-    let intentado = null;
-    try { intentado = sessionStorage.getItem(IA_KEY); } catch { /* sin almacenamiento */ }
-    if (intentado === c.sesion) return;
-    const t = setTimeout(() => {
-      try { sessionStorage.setItem(IA_KEY, c.sesion); } catch { /* sigue */ }
-      pedir();
-    }, 6000);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c?.sesion, c?.notable, c?.enCurso, aiOn, iaHoy?.sesion]);
-  const pedir = async () => {
-    setPidiendo(true);
-    try {
-      const r = await aiExplicarInversiones(ai, { desde: c.sesion, hasta: c.sesion, items: c.paraIA });
-      const v = { sesion: c.sesion, texto: r.texto, conWeb: r.conWeb };
-      try { localStorage.setItem(IA_KEY, JSON.stringify(v)); } catch { /* sin espacio */ }
-      setIa(v);
-      onGuardar?.(v);
-    } catch (e) { setIa({ sesion: c.sesion, error: e.message }); }
-    finally { setPidiendo(false); }
-  };
+  const { iaHoy, pidiendo, pedir } = usePorQueCierre({ c, ai, aiOn, guardada, onGuardar });
   if (!c) return null;
   const max = Math.max(...c.plataformas.map((g) => Math.abs(g.hoy)), 1);
   return (
