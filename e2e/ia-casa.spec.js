@@ -148,3 +148,25 @@ test("el dueño le dice a su servidor qué modelo usa", async ({ page }) => {
   await expect.poll(() => puts.length, { timeout: 10000 }).toBe(1);
   expect(puts[0]).toEqual({ modelo: "proveedor/modelo-del-dueno" });
 });
+
+test("con la IA a través de su servidor, el dueño ve su saldo de OpenRouter", async ({ page }) => {
+  await page.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === "/ia/saldo") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ saldo: 8.19, comprado: 20, usado: 11.81, hoy: 0.01, semana: 0.2, mes: 0.35 }) });
+    return route.fulfill({ status: 200, headers: cors, body: "{}" });
+  });
+  await page.addInitScript(([w, m]) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    localStorage.setItem("finz:bank:v1", JSON.stringify({ workerUrl: w, token: "token-del-dueno-largo-de-prueba-123", connections: [], pending: null, auto: false }));
+    localStorage.setItem("finz:cfg:v1", JSON.stringify({ aiOn: true, ai: { provider: "openai_compat", baseUrl: w + "/v1", apiKey: "", model: "proveedor/modelo" } }));
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [m] }));
+  }, [WORKER, mov]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ajustes y datos" }).click();
+  await page.getByRole("button", { name: /Inteligencia artificial/ }).click();
+  await expect(page.getByText("Disponible en OpenRouter")).toBeVisible();
+  await expect(page.getByText("8,19 $", { exact: true })).toBeVisible();
+});
