@@ -2468,6 +2468,85 @@ function juntarActivosRepetidos(assets) {
    cada salida con una entrada de otra cuenta (una sola vez cada una). No con Bizum ni con
    tarjeta (un pago y un Bizum del mismo importe el mismo día no son un traspaso), ni contra
    algo que ya tienes clasificado en otra cosa. */
+/* Repetidos al reconectar el banco. Enable Banking da a cada cuenta un identificador NUEVO en
+   cada conexión (sesión), y algunos bancos (Santander) tampoco dan una referencia fija por
+   movimiento: al reconectar, todo el historial volvía a entrar como si fuera nuevo. Dos
+   movimientos son el mismo si tienen el mismo día, importe y concepto, vienen de sesiones
+   distintas y son de la misma cuenta. La misma cuenta se sabe por `cuenta` (huella estable que
+   da el servidor) o, si falta, porque las dos sesiones comparten casi todo su historial: dos
+   cuentas distintas nunca coinciden en el 80 % de sus movimientos. Dentro de una misma sesión
+   no se junta nada (dos cafés iguales el mismo día son dos cafés). */
+const _p2 = (n) => String(n).padStart(2, "0");
+const diaLocalMov = (d) => { const x = d instanceof Date ? d : new Date(d); return isNaN(x.getTime()) ? "?" : `${x.getFullYear()}-${_p2(x.getMonth() + 1)}-${_p2(x.getDate())}`; };
+const registroMov = (m) => ({ uid: m.accountUid || "", cuenta: m.cuenta || "", dia: diaLocalMov(m.date), key: `${diaLocalMov(m.date)}|${Math.round((Number(m.amount) || 0) * 100)}|${m.pattern || normalizePattern(m.concept || "")}` });
+const registroFila = (r) => { const dia = /^\d{4}-\d{2}-\d{2}/.test(String(r.date || "")) ? String(r.date).slice(0, 10) : "?"; return { uid: r.accountUid || "", cuenta: r.cuenta || "", dia, key: `${dia}|${Math.round((Number(r.amount) || 0) * 100)}|${normalizePattern(r.concept || "")}` }; };
+// Qué sesiones son la misma cuenta: unión de las que comparten huella o casi todo el historial.
+function sesionesMismaCuenta(regs) {
+  const porUid = new Map();
+  for (const r of regs) { if (!r.uid || r.dia === "?") continue; if (!porUid.has(r.uid)) porUid.set(r.uid, []); porUid.get(r.uid).push(r); }
+  const padre = new Map();
+  const raiz = (u) => { let x = u; while (padre.has(x) && padre.get(x) !== x) x = padre.get(x); return x; };
+  const unir = (a, b) => { const ra = raiz(a), rb = raiz(b); if (ra !== rb) padre.set(rb, ra); };
+  const uids = [...porUid.keys()];
+  const info = new Map(uids.map((u) => { const l = porUid.get(u); return [u, { l, cuentas: new Set(l.map((r) => r.cuenta).filter(Boolean)), min: l.reduce((a, r) => (r.dia < a ? r.dia : a), "9999"), max: l.reduce((a, r) => (r.dia > a ? r.dia : a), "0000") }]; }));
+  for (let i = 0; i < uids.length; i++) for (let j = i + 1; j < uids.length; j++) {
+    const A = info.get(uids[i]), B = info.get(uids[j]);
+    if (raiz(uids[i]) === raiz(uids[j])) continue;
+    if (A.cuentas.size && B.cuentas.size) { if ([...A.cuentas].some((c) => B.cuentas.has(c))) unir(uids[i], uids[j]); continue; }
+    const desde = A.min > B.min ? A.min : B.min, hasta = A.max < B.max ? A.max : B.max;
+    if (desde > hasta) continue;
+    const enA = A.l.filter((r) => r.dia >= desde && r.dia <= hasta), enB = B.l.filter((r) => r.dia >= desde && r.dia <= hasta);
+    const menor = Math.min(enA.length, enB.length);
+    if (menor < 3) continue;
+    const cuenta = new Map();
+    for (const r of enA) cuenta.set(r.key, (cuenta.get(r.key) || 0) + 1);
+    let comunes = 0;
+    for (const r of enB) { const n = cuenta.get(r.key) || 0; if (n > 0) { comunes++; cuenta.set(r.key, n - 1); } }
+    if (comunes >= 0.8 * menor) unir(uids[i], uids[j]);
+  }
+  return raiz;
+}
+const mismaCuentaOtraSesion = (a, b, raiz) => !!a.uid && !!b.uid && a.uid !== b.uid && (a.cuenta && b.cuenta ? a.cuenta === b.cuenta : raiz(a.uid) === raiz(b.uid));
+// Ingesta: quita de `filas` (del banco) las que ya tienes por otra sesión de la misma cuenta.
+// `existentes` incluye los que mandaste a la papelera: si borraste uno, no vuelve al reconectar.
+function sinRepetidosDeSesion(existentes, filas) {
+  const viejos = existentes.filter((m) => m.bankId && m.accountUid).map(registroMov);
+  if (!viejos.length) return filas;
+  const nuevos = filas.map(registroFila);
+  const raiz = sesionesMismaCuenta([...viejos, ...nuevos]);
+  const idx = new Map();
+  for (const r of viejos) { if (!idx.has(r.key)) idx.set(r.key, []); idx.get(r.key).push(r); }
+  return filas.filter((_, i) => {
+    const n = nuevos[i];
+    const l = idx.get(n.key);
+    if (!l) return true;
+    const k = l.findIndex((e) => mismaCuentaOtraSesion(e, n, raiz));
+    if (k < 0) return true;
+    l.splice(k, 1);
+    return false;
+  });
+}
+// Limpieza: ids de los repetidos que ya entraron. Se queda el que ya revisaste y, si no, el más
+// antiguo; el resto va a la papelera (se puede recuperar).
+function repetidosDeSesion(movs) {
+  const banco = movs.filter((m) => m.bankId && m.accountUid);
+  if (banco.length < 2) return [];
+  const regs = new Map(banco.map((m) => [m, registroMov(m)]));
+  const raiz = sesionesMismaCuenta([...regs.values()]);
+  // Los de la papelera cuentan para saber qué sesiones son la misma cuenta, pero no se tocan.
+  const orden = [...banco].sort((a, b) => (!!a.omit - !!b.omit) || ((b.confirmed === true) - (a.confirmed === true)) || (a.id - b.id));
+  const guardados = new Map();
+  const fuera = [];
+  for (const m of orden) {
+    const r = regs.get(m);
+    const l = guardados.get(r.key) || [];
+    const k = m.omit ? -1 : l.findIndex((e) => mismaCuentaOtraSesion(e, r, raiz));
+    if (k >= 0) { l.splice(k, 1); fuera.push(m.id); continue; }
+    l.push(r);
+    guardados.set(r.key, l);
+  }
+  return fuera;
+}
 const DIA_MS = 86400000;
 const cuentaDe = (m) => m.accountUid || m.file || "";
 const LIBRE_PARA_TRASPASO = new Set([null, undefined, "", "Otros", "Otros ingresos", "Traspasos entre cuentas"]);
@@ -4178,6 +4257,8 @@ export {
   catsOfMov,
   classifyForImport,
   emparejarTraspasos,
+  sinRepetidosDeSesion,
+  repetidosDeSesion,
   juntarActivosRepetidos,
   entidadIban,
   claveEnlace,

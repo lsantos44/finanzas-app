@@ -112,3 +112,42 @@ describe("activos con el mismo nombre", async () => {
     expect(juntarActivosRepetidos(sin).assets).toBe(sin);
   });
 });
+
+describe("repetidos al reconectar el banco", async () => {
+  const { sinRepetidosDeSesion, repetidosDeSesion } = await import("../src/core.js");
+  // Datos inventados: la misma cuenta bajada con dos conexiones (uid distinto), sin referencia fija.
+  const dia = (d) => new Date(2026, 10, d, 12);
+  const base = [
+    { c: "SUPER EJEMPLO", a: -23.4, d: 3 }, { c: "CAFETERIA EJEMPLO", a: -2.1, d: 4 }, { c: "CAFETERIA EJEMPLO", a: -2.1, d: 4 },
+    { c: "NOMINA EJEMPLO", a: 1500, d: 5 }, { c: "GASOLINERA EJEMPLO", a: -50, d: 7 },
+  ];
+  const deSesion = (uid, desde = 1, extra = {}) => base.map((x, i) => ({ id: desde + i, date: dia(x.d), concept: x.c, pattern: x.c, amount: x.a, bankId: `h:${uid}:${i}`, accountUid: uid, ...extra }));
+  const filas = (uid, extra = {}) => base.map((x, i) => ({ date: `2026-11-${String(x.d).padStart(2, "0")}`, concept: x.c, amount: x.a, bankId: `h:${uid}:${i}`, accountUid: uid, ...extra }));
+
+  it("al bajar otra vez la misma cuenta con otra conexión no entra nada repetido", () => {
+    expect(sinRepetidosDeSesion(deSesion("aaaa"), filas("bbbb"))).toHaveLength(0);
+  });
+  it("lo nuevo de verdad sí entra, y los dos cafés iguales de la misma conexión se quedan", () => {
+    const nuevas = [...filas("bbbb"), { date: "2026-11-08", concept: "LIBRERIA EJEMPLO", amount: -12, bankId: "h:bbbb:9", accountUid: "bbbb" }];
+    expect(sinRepetidosDeSesion(deSesion("aaaa"), nuevas).map((r) => r.concept)).toEqual(["LIBRERIA EJEMPLO"]);
+    expect(repetidosDeSesion(deSesion("aaaa"))).toEqual([]);
+  });
+  it("con la huella de la cuenta basta un movimiento; con huellas distintas son cuentas distintas", () => {
+    const una = [{ date: "2026-11-03", concept: "SUPER EJEMPLO", amount: -23.4, bankId: "x1", accountUid: "bbbb", cuenta: "H1" }];
+    expect(sinRepetidosDeSesion(deSesion("aaaa", 1, { cuenta: "H1" }), una)).toHaveLength(0);
+    expect(sinRepetidosDeSesion(deSesion("aaaa", 1, { cuenta: "H2" }), una)).toHaveLength(1);
+  });
+  it("dos cuentas distintas con algún cargo igual no se juntan", () => {
+    const otra = [{ date: "2026-11-03", concept: "SUPER EJEMPLO", amount: -23.4, bankId: "y1", accountUid: "cccc" }, { date: "2026-11-09", concept: "OTRA COSA", amount: -5, bankId: "y2", accountUid: "cccc" }, { date: "2026-11-06", concept: "MAS COSAS", amount: -8, bankId: "y3", accountUid: "cccc" }];
+    expect(sinRepetidosDeSesion(deSesion("aaaa"), otra)).toHaveLength(3);
+  });
+  it("limpia los que ya entraron: se queda el revisado y el resto a la papelera", () => {
+    const a = deSesion("aaaa", 1);
+    const b = deSesion("bbbb", 100).map((m, i) => (i === 0 ? { ...m, confirmed: true } : m));
+    const fuera = repetidosDeSesion([...a, ...b]);
+    expect(fuera).toHaveLength(5);
+    expect(fuera).toContain(1); // el súper de la primera conexión sale: el revisado es el de la segunda
+    expect(fuera).not.toContain(100);
+    expect(repetidosDeSesion([...a, ...b.map((m) => (fuera.includes(m.id) ? m : m))].map((m) => (fuera.includes(m.id) ? { ...m, omit: 1 } : m)))).toEqual([]);
+  });
+});

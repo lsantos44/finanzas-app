@@ -4,7 +4,7 @@ import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, M
 import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
-import { IA_LIMITE_KEY, esOpenRouter, viaServidor, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
+import { IA_LIMITE_KEY, esOpenRouter, viaServidor, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { FiltersBar } from "./ui/filtros.jsx";
 import { ErrorBoundary } from "./ui/error-boundary.jsx";
@@ -1274,8 +1274,10 @@ function AppMain() {
       arr.splice(i, 1);
       return true;
     };
-    const fresh = list.filter((r) => {
-      if (r.bankId && existing.has(r.bankId)) return false; // ya importado por el banco
+    // Al reconectar, el banco da otra referencia a las mismas cuentas (y Santander, a veces, a
+    // los movimientos): lo que ya tienes por la conexión anterior no vuelve a entrar.
+    const nuevosDeVerdad = sinRepetidosDeSesion(movs, list.filter((r) => !(r.bankId && existing.has(r.bankId))));
+    const fresh = nuevosDeVerdad.filter((r) => {
       if (dupOfNonBank(r)) return false;                    // ya está en tu histórico (otra fuente)
       return true;
     }).map((r) => {
@@ -1290,6 +1292,7 @@ function AppMain() {
         at: Date.now(), // cuándo llegó: decide si su saldo es más nuevo que el leído del banco
         category: null, assetName: undefined, splits: null, groupIds: [], confirmed: false,
         ...(r.accountUid ? { accountUid: r.accountUid } : {}),
+        ...(r.cuenta ? { cuenta: String(r.cuenta).slice(0, 40) } : {}),
         ...(r.cpIban ? { cpIban: String(r.cpIban) } : {}),
         ...(r.detalle ? { detalle: String(r.detalle).slice(0, 140) } : {}),
         ...(r.currency && r.currency !== "EUR" ? { currency: r.currency } : {}),
@@ -2093,6 +2096,20 @@ function AppMain() {
     return ids.length;
   };
 
+  const [repetidosQuitados, setRepetidosQuitados] = useState(null); // ids, para el aviso y «Deshacer»
+  // Repetidos que ya entraron al reconectar el banco (de antes de evitarlo en la ingesta): a la
+  // papelera solos, con aviso. Se pueden recuperar desde Ajustes → Papelera.
+  useEffect(() => {
+    if (!booted || movs.length < 2) return;
+    const t = setTimeout(() => {
+      const ids = repetidosDeSesion(movs);
+      if (!ids.length) return;
+      deleteMovs(ids);
+      setRepetidosQuitados((x) => [...(x || []), ...ids]);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [booted, movs]);
+
   const deleteMovs = (ids) => {
     const set = new Set(Array.isArray(ids) ? ids : [ids]);
     setMovs((ms) => ms.map((m) => (set.has(m.id) ? { ...m, omit: Date.now() } : m)));
@@ -2514,6 +2531,16 @@ function AppMain() {
           <div role="status" className="flex items-center justify-between gap-2 rounded-xl border p-3 text-sm shadow-lg" style={{ borderColor: C.accent, background: C.surface, color: C.ink }}>
             <span>Hay una versión nueva de la app.</span>
             <button type="button" onClick={actualizarApp} className="rounded-lg px-3 py-1 text-sm font-medium text-white" style={{ background: C.accent }}>Actualizar</button>
+          </div>
+        </div>
+      )}
+      {booted && repetidosQuitados?.length > 0 && (
+        <div className="fixed inset-x-0 z-50 mx-auto max-w-md px-4" style={{ bottom: "calc(env(safe-area-inset-bottom) + 84px)" }}>
+          <div role="status" className="flex items-center justify-between gap-2 rounded-xl border p-3 text-sm shadow-lg" style={{ borderColor: C.accent, background: C.surface, color: C.ink }}>
+            <span>He quitado {nfNum.format(repetidosQuitados.length)} {repetidosQuitados.length === 1 ? "movimiento repetido" : "movimientos repetidos"} al reconectar el banco. Quedan en la papelera.</span>
+            <span className="flex shrink-0 gap-1">
+              <button type="button" onClick={() => setRepetidosQuitados(null)} className="rounded-lg px-3 py-1 text-sm font-medium text-white" style={{ background: C.accent }}>Vale</button>
+            </span>
           </div>
         </div>
       )}
