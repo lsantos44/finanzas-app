@@ -103,3 +103,48 @@ test("gasto de IA: se suma, se compara con el presupuesto anual y la IA se para 
   await page.getByRole("button", { name: "Seguir usándola este año" }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:ia-limite")).bloqueado)).toBe(false);
 });
+
+test("la invitada usa el mismo modelo que quien la invitó", async ({ page }) => {
+  await page.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === "/miembros/yo") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ rol: "miembro", ia: true, iaTope: 300, iaModelo: "proveedor/modelo-del-dueno" }) });
+    return route.fulfill({ status: 200, headers: cors, body: "{}" });
+  });
+  await page.addInitScript(([w, m]) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    localStorage.setItem("finz:bank:v1", JSON.stringify({ workerUrl: w, token: "token-de-la-invitada-largo-de-prueba", connections: [], pending: null, auto: false }));
+    localStorage.setItem("finz:llave:v1", "A".repeat(43));
+    localStorage.setItem("finz:ia-casa-comprobada", "1");
+    localStorage.setItem("finz:cfg:v1", JSON.stringify({ aiOn: true, ai: { provider: "openai_compat", casa: true, baseUrl: "", apiKey: "", model: "otro/modelo-barato" } }));
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [m] }));
+  }, [WORKER, mov]);
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1") || "{}").ai?.model)).toBe("proveedor/modelo-del-dueno");
+  await page.getByRole("button", { name: "Ajustes y datos" }).click();
+  await page.getByRole("button", { name: /Inteligencia artificial/ }).click();
+  await expect(page.getByText("proveedor/modelo-del-dueno")).toBeVisible();
+});
+
+test("el dueño le dice a su servidor qué modelo usa", async ({ page }) => {
+  const puts = [];
+  await page.route(WORKER + "/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === "/miembros/ia-modelo" && req.method() === "PUT") { puts.push(JSON.parse(req.postData())); return route.fulfill({ status: 200, headers: cors, body: "{}" }); }
+    return route.fulfill({ status: 200, headers: cors, body: "{}" });
+  });
+  await page.addInitScript(([w, m]) => {
+    if (sessionStorage.getItem("preparado")) return;
+    sessionStorage.setItem("preparado", "1");
+    localStorage.setItem("finz:bank:v1", JSON.stringify({ workerUrl: w, token: "token-del-dueno-largo-de-prueba-123", connections: [], pending: null, auto: false }));
+    localStorage.setItem("finz:cfg:v1", JSON.stringify({ aiOn: true, ai: { provider: "openai_compat", baseUrl: "https://openrouter.ai/api/v1", apiKey: "clave-de-prueba", model: "proveedor/modelo-del-dueno" } }));
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [m] }));
+  }, [WORKER, mov]);
+  await page.goto("/");
+  await expect.poll(() => puts.length, { timeout: 10000 }).toBe(1);
+  expect(puts[0]).toEqual({ modelo: "proveedor/modelo-del-dueno" });
+});

@@ -3896,6 +3896,7 @@ const RASGOS_BACKEND = {
   "invitacion-caduca": "invitaciones que caducan si no se abren en 72 horas",
   "ia-compartida": "dejar tu IA a alguien de casa, con tope y gasto a la vista",
   "contraparte": "reconocer tus traspasos y lo que mandas al bróker por la cuenta de destino",
+  "ia-modelo-casa": "que quien usa tu IA use el mismo modelo que tú",
 };
 
 /* Conciliación: ¿cuadran los movimientos con el saldo que da el banco tras cada uno? Día a día,
@@ -4136,6 +4137,7 @@ export {
   aiProviderLabel,
   aiSupportsWeb,
   esOpenRouter,
+  viaServidor,
   openRouterSaldo,
   aiExplicarInversiones,
   pareceCortada,

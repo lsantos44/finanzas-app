@@ -4,6 +4,7 @@ import { AccesoOtroNavegador, PrimerosPasos } from "./portada.jsx";
 import { PersonasDeCasa } from "./casa.jsx";
 import { ContrasenaServidor } from "./contrasena-servidor.jsx";
 import { juntarCredencial, leerLlave } from "../cifrado.js";
+import { bankFetch } from "../servidor.js";
 import { AlertTriangle, CalendarDays, Check, Download, FileText, GitBranch, History, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -94,10 +95,17 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
   const [orSaldo, setOrSaldo] = useState(saldoGuardado);
   // La clave de un proveedor no debe viajar a otro: al cambiar de servidor se vacía.
   const hostDe = (u) => { try { return new URL(u).host; } catch { return String(u || ""); } };
-  const setAiField = (k, v) => setAi((c) => ({ ...c, [k]: v, ...(k === "provider" || k === "baseUrl" ? { casa: false } : {}), ...(k === "baseUrl" && hostDe(v) !== hostDe(c.baseUrl) ? { apiKey: "" } : {}) }));
+  const setAiField = (k, v) => setAi((c) => ({ ...c, [k]: v, ...(k === "provider" || k === "baseUrl" ? { casa: false } : {}), ...(k === "model" ? { modeloDueno: false } : {}), ...(k === "baseUrl" && hostDe(v) !== hostDe(c.baseUrl) ? { apiKey: "" } : {}) }));
   const applyPreset = (p) => setAi((c) => ({ ...c, provider: "openai_compat", casa: false, baseUrl: p.baseUrl, model: p.model, ...(hostDe(p.baseUrl) !== hostDe(c.baseUrl) ? { apiKey: "" } : {}) }));
   // Persona invitada: usar la IA de quien la invitó (si se la ha dejado). Sin claves que copiar.
-  const usarIaCasa = () => { setAi((c) => ({ ...c, provider: "openai_compat", casa: true, baseUrl: "", apiKey: "", model: c.casa ? c.model : "google/gemini-2.5-flash" })); setAiOn(true); };
+  // El modelo es el de quien la invitó (su servidor lo sabe); mientras llega, uno barato.
+  const usarIaCasa = () => {
+    setAi((c) => ({ ...c, provider: "openai_compat", casa: true, baseUrl: "", apiKey: "", model: c.casa ? c.model : "google/gemini-2.5-flash", modeloDueno: c.casa ? c.modeloDueno : false }));
+    setAiOn(true);
+    bankFetch("/miembros/yo", 15000).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (d?.iaModelo) setAi((c) => (c.casa ? { ...c, model: d.iaModelo, modeloDueno: true } : c));
+    }).catch(() => {});
+  };
   const openSnaps = async () => { setSnapsOpen(true); setSnaps(await onListSnaps()); };
   const [rulesOpen, setRulesOpen] = useState(false);
   const [audit, setAudit] = useState(null);
@@ -403,7 +411,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
             <div className="mt-2 rounded-xl border p-3 text-xs" style={{ borderColor: ai.casa ? C.accent : C.line, background: ai.casa ? C.accentSoft : C.surfaceAlt }}>
               <p className="font-semibold text-slate-800">La IA de casa</p>
               {ai.casa
-                ? <p className="mt-0.5 text-slate-600">Estás usando la IA de quien te invitó. Paga esa persona y te ha puesto un tope de consultas al mes; si te dice que no tienes permiso, pídeselo. <button type="button" className="ml-1 font-semibold underline" onClick={() => setAiField("provider", "openai_compat")}>Usar otra</button></p>
+                ? <p className="mt-0.5 text-slate-600">Estás usando la IA de quien te invitó{ai.modeloDueno && ai.model ? <>, con su mismo modelo (<span className="font-medium">{ai.model}</span>)</> : ""}. Paga esa persona y te ha puesto un tope de consultas al mes; si te dice que no tienes permiso, pídeselo. <button type="button" className="ml-1 font-semibold underline" onClick={() => setAiField("provider", "openai_compat")}>Usar otra</button></p>
                 : <><p className="mt-0.5 text-slate-600">Si quien te invitó te deja usar su IA, no necesitas clave propia.</p><button type="button" onClick={usarIaCasa} className="mt-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ background: C.accent }}>Usar la IA de casa</button></>}
             </div>
           )}
