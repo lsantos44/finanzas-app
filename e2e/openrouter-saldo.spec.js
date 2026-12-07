@@ -20,7 +20,7 @@ test("saldo de OpenRouter: se pone una vez y se descuenta con el gasto real", as
   await page.goto("/");
   await page.getByRole("button", { name: "Ajustes y datos" }).click();
   await page.getByRole("button", { name: /Inteligencia artificial/ }).click();
-  await expect(page.getByText("Tu saldo en OpenRouter")).toBeVisible();
+  await expect(page.getByText("Disponible en OpenRouter")).toBeVisible();
   await expect(page.getByText("0,012 $")).toBeVisible(); // gastado hoy
   await page.getByLabel("Saldo actual en dólares").fill("9,96");
   await page.getByRole("button", { name: "Guardar", exact: true }).click();

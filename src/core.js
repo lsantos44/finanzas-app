@@ -3504,6 +3504,15 @@ const fechaLargaIA = (iso) => { const d = new Date(String(iso).slice(0, 10) + "T
    con una clave de administración; con una normal se lee lo gastado con esa clave (/key: total,
    hoy, semana, mes y su límite si lo tiene). Devuelve lo que se haya podido leer. */
 async function openRouterSaldo(cfg) {
+  // A través de tu servidor la clave está allí (UPSTREAM_KEY): el saldo lo pide él.
+  if (cfg && !cfg.casa && !esOpenRouter(cfg) && viaServidor(cfg)) {
+    const b = loadBank();
+    const r = await fetch(String(b.workerUrl || "").replace(/\/+$/, "") + "/ia/saldo", { headers: b.token ? { Authorization: "Bearer " + b.token } : {} });
+    if (r.status === 404 || r.status === 405) throw new Error("Actualiza tu servidor para ver aquí tu saldo de OpenRouter.");
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `Tu servidor respondió ${r.status}.`);
+    return { at: Date.now(), ...d };
+  }
   if (!esOpenRouter(cfg)) throw new Error("Solo con OpenRouter.");
   if (!cfg.apiKey) throw new Error("Pon tu clave de OpenRouter (en «El que yo elija») para ver tu saldo.");
   const base = `https://${hostDe(cfg.baseUrl) || "openrouter.ai"}/api/v1`;
@@ -3976,6 +3985,8 @@ const RASGOS_BACKEND = {
   "ia-compartida": "dejar tu IA a alguien de casa, con tope y gasto a la vista",
   "contraparte": "reconocer tus traspasos y lo que mandas al bróker por la cuenta de destino",
   "ia-modelo-casa": "que quien usa tu IA use el mismo modelo que tú",
+  "huella-cuenta": "no duplicar movimientos al reconectar el banco",
+  "ia-saldo": "ver tu saldo de OpenRouter aunque la clave esté en tu servidor",
 };
 
 /* Conciliación: ¿cuadran los movimientos con el saldo que da el banco tras cada uno? Día a día,

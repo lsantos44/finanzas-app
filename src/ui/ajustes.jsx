@@ -1,4 +1,4 @@
-import { gastoIAEn, AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, esOpenRouter, fmtCuando, fmtDate, fmtE, fmtE0, nfEUR, nfNum, openRouterSaldo, tnum } from "../core.js";
+import { gastoIAEn, AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, esOpenRouter, viaServidor, fmtCuando, fmtDate, fmtE, fmtE0, nfEUR, nfNum, openRouterSaldo, tnum } from "../core.js";
 import { Btn, Grupo, Modal, Seg } from "./comunes.jsx";
 import { AccesoOtroNavegador, PrimerosPasos } from "./portada.jsx";
 import { PersonasDeCasa } from "./casa.jsx";
@@ -93,6 +93,8 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
   const fileRef = useRef(null);
   const custom = ai.provider !== "claude";
   const [orSaldo, setOrSaldo] = useState(saldoGuardado);
+  // Tu saldo de OpenRouter: con tu clave en la app o, si la IA va por tu servidor, el de su clave.
+  const conSaldoOR = !ai.casa && (esOpenRouter(ai) || viaServidor(ai));
   // La clave de un proveedor no debe viajar a otro: al cambiar de servidor se vacía.
   const hostDe = (u) => { try { return new URL(u).host; } catch { return String(u || ""); } };
   const setAiField = (k, v) => setAi((c) => ({ ...c, [k]: v, ...(k === "provider" || k === "baseUrl" ? { casa: false } : {}), ...(k === "model" ? { modeloDueno: false } : {}), ...(k === "baseUrl" && hostDe(v) !== hostDe(c.baseUrl) ? { apiKey: "" } : {}) }));
@@ -400,7 +402,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
         </Grupo>
 
         <Grupo titulo="Inteligencia artificial" abierto={abrir === "ia"} forzar={abrir === "ia"}
-          estado={aiOn ? `activada${esOpenRouter(ai) && orSaldo != null ? ` · ${usd(orSaldo)} en OpenRouter` : ""}` : "desactivada"} ok={aiOn}>
+          estado={aiOn ? `activada${conSaldoOR && orSaldo != null ? ` · ${usd(orSaldo)} en OpenRouter` : ""}` : "desactivada"} ok={aiOn}>
         <section>
           <h3 className="text-sm font-semibold">Inteligencia artificial</h3>
           <label className="mt-1 flex cursor-pointer items-center gap-2 text-sm text-slate-700">
@@ -415,8 +417,8 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
                 : <><p className="mt-0.5 text-slate-600">Si quien te invitó te deja usar su IA, no necesitas clave propia.</p><button type="button" onClick={usarIaCasa} className="mt-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ background: C.accent }}>Usar la IA de casa</button></>}
             </div>
           )}
+          {conSaldoOR && <SaldoOpenRouter ai={ai} onSaldo={setOrSaldo} />}
           {!ai.casa && <GastoIA ai={ai} setAi={setAi} saldoOR={orSaldo} />}
-          {esOpenRouter(ai) && <SaldoOpenRouter ai={ai} onSaldo={setOrSaldo} />}
           <div className="mt-3">
             <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Proveedor</div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -951,13 +953,14 @@ function SaldoOpenRouter({ ai, onSaldo }) {
   return (
     <div className="mt-2 rounded-xl border p-3" style={{ borderColor: C.line, background: C.surfaceAlt }}>
       <div className="flex items-center justify-between gap-2">
-        <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Tu saldo en OpenRouter</div>
+        <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Disponible en OpenRouter</div>
         <button type="button" onClick={leer} disabled={cargando} aria-label="Actualizar saldo" className="rounded-md p-1 text-slate-400 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><RefreshCw size={13} className={cargando ? "animate-spin" : ""} /></button>
       </div>
       {err ? <p className="mt-1 text-xs" style={{ color: C.expense }}>{err}</p> : (
         <>
           <div className="mt-1 flex items-baseline gap-2" style={tnum}>
             <span className="text-xl font-semibold" style={{ color: saldo != null && saldo < 1 ? C.expense : C.ink }}>{saldo == null ? "–" : usd(saldo)}</span>
+            {saldo != null && <span className="text-xs text-slate-500">≈ {(saldo / eurUsdAjustes()).toLocaleString("es-ES", { style: "currency", currency: "EUR" })}</span>}
             {d?.saldo != null ? <span className="text-[11px] text-slate-400">leído de OpenRouter</span>
               : estimado != null ? <span className="text-[11px] text-slate-400">estimado desde tu dato del {new Date(ref.at).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</span> : null}
           </div>
