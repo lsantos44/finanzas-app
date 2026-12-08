@@ -95,3 +95,19 @@ test("Activos: dos con el mismo nombre se juntan solos", async ({ page }) => {
   await expect(filas).toHaveCount(antes + 1);
   await expect(filas.filter({ hasText: /plaza repetida/i })).toHaveCount(1);
 });
+
+test("los movimientos se pueden ordenar por fecha además de por importe", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
+  await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
+  await page.locator("button[aria-expanded]").first().click();
+  await page.getByRole("button", { name: /^Gastos\s/ }).first().click();
+  const panel = page.getByRole("dialog", { name: /Movimientos de/ });
+  const fechas = async () => (await panel.locator("text=/^\\d{2}\\/\\d{2}\\/\\d{4}/").allTextContents()).map((t) => { const [d, m, y] = t.slice(0, 10).split("/"); return `${y}${m}${d}`; });
+  const orden = panel.getByRole("group", { name: "Ordenar movimientos" });
+  await expect(orden).toBeVisible();
+  await orden.getByRole("button", { name: "Fecha" }).click();
+  const f = await fechas();
+  expect(f.length).toBeGreaterThan(1);
+  expect(f).toEqual([...f].sort().reverse());
+});

@@ -80,30 +80,6 @@ function CierreMesCard({ cierre, onDrill }) {
           )}
         </div>
       </div>
-      {(cierre.topCats.length > 0 || cierre.subidas.length > 0) && (
-        <div className="border-t px-4 py-3" style={{ borderColor: C.line }}>
-          {cierre.topCats.length > 0 && (
-            <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-              <span className="text-slate-400">Donde más fue:</span>
-              {cierre.topCats.map((c) => (
-                <button key={c.cat} type="button" onClick={() => onDrill({ type: "cat", key: c.cat, label: `${c.cat} · ${monthLabelLong(cierre.mesKey)}`, month: cierre.mesKey })} className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ background: C.expenseSoft, color: C.expense }}>
-                  {c.cat} {fmtE0(c.v)}
-                </button>
-              ))}
-            </div>
-          )}
-          {cierre.subidas.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-              <span className="text-slate-400">Se encareció:</span>
-              {cierre.subidas.map((s) => (
-                <span key={s.label} className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium" style={{ background: C.warnSoft, color: C.warn }}>
-                  <TrendingUp size={10} /> {s.label.slice(0, 22)} ({s.annualImpact > 0 ? "+" : ""}{fmtE0(s.annualImpact)}/año)
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </Card>
   );
 }

@@ -4,7 +4,7 @@ import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, M
 import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
-import { IA_LIMITE_KEY, esOpenRouter, viaServidor, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
+import { IA_LIMITE_KEY, esOpenRouter, viaServidor, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { FiltersBar } from "./ui/filtros.jsx";
 import { ErrorBoundary } from "./ui/error-boundary.jsx";
@@ -1943,6 +1943,35 @@ function AppMain() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booted, bankCfg.token]);
 
+  /* Saldo de OpenRouter, para avisar en el Resumen cuando queda 1 € o menos y la IA se va a
+     parar. Se lee al abrir (como mucho cada 3 horas) y cuando Ajustes lo vuelve a leer. Si
+     OpenRouter no da el saldo con tu clave, vale el estimado que guardas en Ajustes. */
+  const [saldoOR, setSaldoOR] = useState(() => { try { const v = localStorage.getItem("finz:openrouter-ultimo"); return v == null ? null : Number(v); } catch { return null; } });
+  const conSaldoOR = !!aiOn && !!ai && !ai.casa && (esOpenRouter(ai) || viaServidor(ai));
+  useEffect(() => {
+    const h = (e) => { if (typeof e.detail === "number") setSaldoOR(e.detail); };
+    window.addEventListener("finz-or-saldo", h);
+    return () => window.removeEventListener("finz-or-saldo", h);
+  }, []);
+  useEffect(() => {
+    if (!booted || !conSaldoOR) return;
+    try { if (Date.now() - Number(localStorage.getItem("finz:openrouter-leido") || 0) < 3 * 3600000) return; } catch { return; }
+    let vivo = true;
+    openRouterSaldo(ai).then((d) => {
+      let v = d?.saldo;
+      if (v == null && d?.usado != null) {
+        try { const ref = JSON.parse(localStorage.getItem("finz:openrouter-saldo") || "null"); if (ref) v = ref.saldo - Math.max(0, d.usado - ref.usado); } catch { /* sin dato tuyo */ }
+      }
+      if (!vivo || typeof v !== "number" || !isFinite(v)) return;
+      try { localStorage.setItem("finz:openrouter-ultimo", String(v)); localStorage.setItem("finz:openrouter-leido", String(Date.now())); } catch { /* sin almacenamiento */ }
+      setSaldoOR(v);
+    }).catch(() => {});
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booted, conSaldoOR, ai?.baseUrl, ai?.apiKey]);
+  const [saldoORAvisoOculto, setSaldoORAvisoOculto] = useState(() => { try { return Date.now() < Number(localStorage.getItem("finz:openrouter-aviso-oculto") || 0); } catch { return false; } });
+  const saldoORBajo = conSaldoOR && saldoOR != null && saldoOR / eurUsd() <= 1;
+
   // Quien instaló el servidor: su servidor sabe qué modelo usa, para que las personas de casa que
   // usan su IA usen el mismo. Solo si su IA es OpenRouter (directa o a través del servidor), que
   // es lo que hay detrás de la IA de casa; se manda solo cuando cambia.
@@ -2722,6 +2751,14 @@ function AppMain() {
               </Card>
             );
           })()}
+          {tab === "resumen" && saldoORBajo && !saldoORAvisoOculto && (
+            <div role="alert" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border p-3 text-sm" style={{ borderColor: C.expense, background: C.expenseSoft, color: C.ink }}>
+              <AlertTriangle size={16} style={{ color: C.expense }} className="shrink-0" />
+              <span className="min-w-0 flex-1">Te queda <strong>{(saldoOR / eurUsd()).toLocaleString("es-ES", { style: "currency", currency: "EUR" })}</strong> en OpenRouter ({saldoOR.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $). Recarga para que la IA no se pare.</span>
+              <a href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener noreferrer" className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ background: C.expense }}>Recargar</a>
+              <button type="button" onClick={() => { try { localStorage.setItem("finz:openrouter-aviso-oculto", String(Date.now() + 86400000)); } catch { /* sigue */ } setSaldoORAvisoOculto(true); }} className="text-xs text-slate-500 underline">Mañana</button>
+            </div>
+          )}
           {tab === "resumen" && agg && demo && <AvisoDemo onEmpezar={async () => { if (window.confirm("Se borran los datos de ejemplo y vuelves a la pantalla de inicio para traer los tuyos. ¿Seguimos?")) await wipeAll(); }} />}
           {tab === "resumen" && agg && !demo && (
             <PuestaEnMarcha

@@ -455,6 +455,8 @@ function DrillPanel({ drill, movs, assets, groups, outliers, onClose, onRecat, o
   const [amtMin, setAmtMin] = useState("");        // importe (valor absoluto) desde
   const [amtMax, setAmtMax] = useState("");        // importe (valor absoluto) hasta
   const isSearch = drill.type === "search";
+  // Orden: por importe (lo gordo primero) salvo en la búsqueda, que va por fecha; se puede cambiar.
+  const [orden, setOrden] = useState(isSearch ? "fecha" : "importe");
   // Como el resto de diálogos: bloquea la página de detrás y se cierra con Escape. Sin esto, en
   // el iPhone, deslizar dentro del panel movía la página de debajo, que es más ancha que la
   // pantalla (la barra de filtros), y todo se desplazaba de lado.
@@ -508,8 +510,8 @@ function DrillPanel({ drill, movs, assets, groups, outliers, onClose, onRecat, o
       return false;
     };
     const out = movs.filter(match);
-    return isSearch ? out.sort((a, b) => b.date - a.date) : out.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
-  }, [drill, movs, assets, groups, outliers, q, signSel, amtMin, amtMax, isSearch]);
+    return orden === "fecha" ? out.sort((a, b) => b.date - a.date || Math.abs(b.amount) - Math.abs(a.amount)) : out.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount) || b.date - a.date);
+  }, [drill, movs, assets, groups, outliers, q, signSel, amtMin, amtMax, orden]);
   const total = list.reduce((s, m) => s + m.amount, 0);
   // La categoría se puede corregir desde cualquier drill: en Análisis ves los cargos
   // de un comercio (p. ej. PayPal) y a veces uno no es lo que el resto — hay que poder
@@ -526,6 +528,8 @@ function DrillPanel({ drill, movs, assets, groups, outliers, onClose, onRecat, o
             <h2 className="truncate text-base font-semibold">{drill.label}</h2>
             <p className="text-xs text-slate-500" style={tnum}>{list.length} movimientos · <span style={{ color: total < 0 ? C.expense : C.income }}>{fmtE(total)}</span></p>
           </div>
+          {list.length > 1 && <Seg ariaLabel="Ordenar movimientos" value={orden} onChange={(v) => { setOrden(v); setShown(60); }}
+            options={[{ v: "importe", l: "Importe" }, { v: "fecha", l: "Fecha" }]} />}
           <button type="button" onClick={onClose} aria-label="Cerrar" className="shrink-0 rounded-lg p-2 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><X size={18} /></button>
         </div>
         {isSearch ? (
