@@ -2,7 +2,7 @@ import { C } from "../core.js";
 import { Btn, Modal } from "../ui/comunes.jsx";
 import { COMO_DESCARGAR } from "./inversiones-extra.jsx";
 import { esExtranjera } from "../fiscal-inversiones.js";
-import { Bot, Building2, Camera, ChevronLeft, ChevronRight, FileSpreadsheet, Globe2, LineChart, Plus } from "lucide-react";
+import { Bot, Building2, Camera, ChevronLeft, ChevronRight, FileSpreadsheet, Globe2, LineChart, PiggyBank, Plus } from "lucide-react";
 import { useState } from "react";
 
 /* «Añadir inversiones»: una sola puerta. Pregunta dónde las tienes y te lleva al método que mejor
@@ -31,7 +31,7 @@ function Opcion({ icon: I, t, d, onClick, destacada, etiqueta }) {
   );
 }
 
-export function AnadirInversiones({ aiOn, extranjeras = [], onArchivo, onCapturas, onMano, onExtranjera, onClose }) {
+export function AnadirInversiones({ aiOn, extranjeras = [], onArchivo, onCapturas, onMano, onPlan, onExtranjera, onClose }) {
   const [donde, setDonde] = useState(null);
   const [broker, setBroker] = useState(null);
   const [nombre, setNombre] = useState("");
@@ -45,7 +45,8 @@ export function AnadirInversiones({ aiOn, extranjeras = [], onArchivo, onCaptura
       <div className="space-y-2">
         <p className="text-sm text-slate-600">Cada sitio funciona distinto. Dime dónde están y te digo la forma más rápida y fiable de traerlas.</p>
         {DONDE.map((x) => <Opcion key={x.id} icon={x.icon} t={x.t} d={x.d} onClick={() => setDonde(x.id)} />)}
-        <p className="pt-1 text-[11px] text-slate-400">¿En varios sitios? Empieza por uno; luego vuelves aquí con el siguiente. Los planes de pensiones llegarán más adelante.</p>
+        {onPlan && <Opcion icon={PiggyBank} t="Un plan de pensiones" d="Solo para ver cómo evoluciona, con su valor de cada día. Va aparte y no entra en el cierre del día." onClick={onPlan} />}
+        <p className="pt-1 text-[11px] text-slate-400">¿En varios sitios? Empieza por uno; luego vuelves aquí con el siguiente.</p>
         <div className="border-t pt-3" style={{ borderColor: C.line }}>
           <p className="text-xs font-medium text-slate-500">Ya sé cómo:</p>
           <div className="mt-1.5 flex flex-wrap gap-2">

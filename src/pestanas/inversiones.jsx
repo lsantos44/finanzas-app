@@ -3,9 +3,10 @@ import { Btn, Card, Modal, Seg } from "../ui/comunes.jsx";
 import { Bienvenida, ImportarArchivo, ListaOperaciones, Renta } from "./inversiones-extra.jsx";
 import { AnadirInversiones } from "./inversiones-anadir.jsx";
 import { CierreDia } from "./inversiones-cierre.jsx";
+import { PlanesPensiones } from "./inversiones-plan.jsx";
 import { carteraEjemplo, conEjemplo, esEjemplo } from "../inversiones-ejemplo.js";
 import { Destacados, Panel, QueHaMovido, Reparto, SinHistoria, referenciaInicial } from "./inversiones-panel.jsx";
-import { REFERENCIAS, actualizarCampos, analizarInversiones, candidatosAportacion, fusionarPosiciones, normalizarPosiciones, posicionesDeCapturas, serieEUR, simbolosDe, dia, sumarDias, divisaDe } from "../inversiones.js";
+import { REFERENCIAS, planesDe, actualizarCampos, analizarInversiones, candidatosAportacion, fusionarPosiciones, normalizarPosiciones, posicionesDeCapturas, serieEUR, simbolosDe, dia, sumarDias, divisaDe } from "../inversiones.js";
 import { AlertTriangle, ChevronDown, ChevronRight, Pencil, Plus, RefreshCw, Repeat, Search, Trash2, Upload } from "lucide-react";
 import { Area, CartesianGrid, Line, ComposedChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -239,7 +240,7 @@ function Editor({ inicial, entidades, servidor, onGuardar, onClose }) {
   const [res, setRes] = useState(null);
   const [buscando, setBuscando] = useState(false);
   const [err, setErr] = useState(null);
-  const [sinUnidades, setSinUnidades] = useState(!(inicial?.participaciones > 0) && inicial?.valorAlta > 0);
+  const [sinUnidades, setSinUnidades] = useState(!(inicial?.participaciones > 0) && (inicial?.valorAlta > 0 || !!inicial?.jubilacion));
   const [costeModo, setCosteModo] = useState("medio");
   const [costeMedio, setCosteMedio] = useState(() => (inicial?.coste && inicial?.participaciones ? String(Math.round((inicial.coste / inicial.participaciones) * 10000) / 10000).replace(".", ",") : ""));
   const set = (k, v) => setP((x) => ({ ...x, [k]: v }));
@@ -263,6 +264,12 @@ function Editor({ inicial, entidades, servidor, onGuardar, onClose }) {
         coste: costeModo === "total" ? p.coste : null,
         costeMedio: costeModo === "medio" && !sinUnidades ? costeMedio : null };
       if (costeModo === "medio" && sinUnidades) datos.coste = p.coste;
+      // Plan de pensiones: su valor es el del día en que empezó a ser tuyo, que es también la base.
+      if (p.jubilacion) {
+        if (!p.compra) throw new Error("Pon desde cuándo es tuyo el plan.");
+        datos.alta = p.compra;
+        if (sinUnidades) datos.coste = p.valorAlta;
+      }
       // Si cambias el coste, ya es el tuyo (no el de referencia de «contar desde hoy»).
       if (inicial?.costeDesde && (costeModo !== "total" || datos.coste !== inicial.coste)) delete datos.costeDesde;
       const [n] = normalizarPosiciones([datos], dia(new Date()));
@@ -312,27 +319,28 @@ function Editor({ inicial, entidades, servidor, onGuardar, onClose }) {
             <Btn size="sm" onClick={() => setPaso(1)}>{p.simbolo ? "Cambiar" : "Buscar"}</Btn>
           </div>
 
-          <label className="block text-sm font-medium">¿Cuántas tienes?
+          {p.jubilacion && <p className="rounded-lg px-3 py-2 text-xs" style={{ background: C.accentSoft, color: C.ink }}>Plan de pensiones: solo se sigue cómo evoluciona, con su valor liquidativo de cada día. Va aparte de tu cartera y no entra en el cierre del día.</p>}
+          <label className="block text-sm font-medium">{p.jubilacion && sinUnidades ? "¿Cuánto valía el día que empezó a ser tuyo?" : "¿Cuántas tienes?"}
             {!sinUnidades
               ? <input inputMode="decimal" value={p.participaciones ?? ""} onChange={(e) => set("participaciones", e.target.value)} placeholder="Nº de acciones o participaciones" className={campo + " font-normal"} style={{ borderColor: C.line }} />
-              : <input inputMode="decimal" value={p.valorAlta ?? ""} onChange={(e) => set("valorAlta", e.target.value)} placeholder="Valor actual en euros" className={campo + " font-normal"} style={{ borderColor: C.line }} />}
+              : <input inputMode="decimal" value={p.valorAlta ?? ""} onChange={(e) => set("valorAlta", e.target.value)} aria-label={p.jubilacion ? "Valor ese día en euros" : undefined} placeholder={p.jubilacion ? "Valor ese día en euros" : "Valor actual en euros"} className={campo + " font-normal"} style={{ borderColor: C.line }} />}
             <button type="button" className="mt-1 text-xs font-normal text-slate-500 underline" onClick={() => setSinUnidades((x) => !x)}>{sinUnidades ? "Sé el número de participaciones" : "No lo sé: pondré su valor actual"}</button>
           </label>
 
-          <div>
+          {!(p.jubilacion && sinUnidades) && <div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium">¿Cuánto te costó?</span>
+              <span className="text-sm font-medium">{p.jubilacion ? "¿Cuánto valía cuando empezó a ser tuyo?" : "¿Cuánto te costó?"}</span>
               {!sinUnidades && <Seg ariaLabel="Cómo indicar el coste" value={costeModo} onChange={setCosteModo} options={[{ v: "medio", l: "Precio medio" }, { v: "total", l: "Total" }]} />}
             </div>
             {costeModo === "medio" && !sinUnidades
               ? <input inputMode="decimal" value={costeMedio} onChange={(e) => setCosteMedio(e.target.value)} aria-label="Precio medio de compra en euros" placeholder="Precio medio de compra (€ por participación)" className={campo} style={{ borderColor: C.line }} />
               : <input inputMode="decimal" value={p.coste ?? ""} onChange={(e) => set("coste", e.target.value)} aria-label="Total invertido en euros" placeholder="Total invertido (€)" className={campo} style={{ borderColor: C.line }} />}
             <p className="mt-1 text-[11px] text-slate-400">Está en la ficha del producto en tu entidad («coste medio», «BEP», «invertido»). Opcional: sin él no se calcula lo que ganas.</p>
-          </div>
+          </div>}
 
-          <label className="block text-sm font-medium">¿Desde cuándo lo tienes?
-            <input type="date" value={p.compra || ""} max={dia(new Date())} onChange={(e) => set("compra", e.target.value || undefined)} className={campo + " font-normal"} style={{ borderColor: C.line }} />
-            <span className="mt-1 block text-[11px] font-normal text-slate-400">Fecha de tu primera compra. Tu rentabilidad se cuenta desde ese día. Opcional.</span>
+          <label className="block text-sm font-medium">{p.jubilacion ? "¿Desde cuándo es tuyo?" : "¿Desde cuándo lo tienes?"}
+            <input type="date" aria-label={p.jubilacion ? "Desde cuándo es tuyo" : undefined} value={p.compra || ""} max={dia(new Date())} onChange={(e) => set("compra", e.target.value || undefined)} className={campo + " font-normal"} style={{ borderColor: C.line }} />
+            <span className="mt-1 block text-[11px] font-normal text-slate-400">{p.jubilacion ? "Desde ese día se cuenta cuánto ha ganado o perdido." : "Fecha de tu primera compra. Tu rentabilidad se cuenta desde ese día. Opcional."}</span>
           </label>
 
           <div>
@@ -352,7 +360,8 @@ function Editor({ inicial, entidades, servidor, onGuardar, onClose }) {
               <label className="block text-xs text-slate-600">Tipo
                 <select value={p.tipo} onChange={(e) => set("tipo", e.target.value)} className={campo} style={{ borderColor: C.line }}><option value="fondo">Fondo</option><option value="accion">Acción o ETF</option></select>
               </label>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-blue-600" checked={!!p.robo} onChange={(e) => set("robo", e.target.checked)} /> Parte de una cartera automatizada con aportaciones periódicas</label>
+              {!p.jubilacion && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-blue-600" checked={!!p.robo} onChange={(e) => set("robo", e.target.checked)} /> Parte de una cartera automatizada con aportaciones periódicas</label>}
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-blue-600" checked={!!p.jubilacion} onChange={(e) => { set("jubilacion", e.target.checked); if (e.target.checked) set("robo", false); }} /> Es un plan de pensiones (solo ver cómo evoluciona)</label>
               {p.robo && <label className="block text-xs text-slate-600">Peso objetivo en la cartera (%)<input inputMode="decimal" value={p.pesoObjetivo ?? ""} onChange={(e) => set("pesoObjetivo", e.target.value)} className={campo} style={{ borderColor: C.line }} /></label>}
             </div>
           </details>
@@ -612,6 +621,9 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
     } catch (e) { setAviso("No se pudo importar: " + e.message); setSubiendo(false); }
   };
   const entidades = [...new Set(inv.posiciones.map((p) => p.entidad).filter(Boolean))];
+  const planes = planesDe(inv);
+  const soloPlanes = !a.filas.length && planes.length > 0 && !inv.posiciones.some((p) => !p.jubilacion);
+  const planesCard = <PlanesPensiones planes={planes} datos={datosA} onEditar={setEditando} onQuitar={(id) => { if (window.confirm("¿Dejar de seguir este plan de pensiones?")) setInversiones((x) => ({ ...x, posiciones: x.posiciones.filter((p) => p.id !== id) })); }} onAnadir={soloPlanes ? () => setAsistente(true) : null} />;
   const filaAbierta = a.filas.find((f) => f.p.id === abierta);
   const entidadDe = (p) => p.entidad || "Sin entidad";
   const selFilas = nivel.id ? a.filas.filter((f) => f.p.id === nivel.id) : nivel.e ? a.filas.filter((f) => entidadDe(f.p) === nivel.e) : a.filas;
@@ -701,7 +713,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
             </div>
           )}
           <Seg ariaLabel="Sección" value={seccion} onChange={setSeccion} options={[{ v: "cartera", l: "Tu cartera" }, { v: "renta", l: "Impuestos (Renta)" }]} />
-          {seccion === "renta" ? <Renta inv={inv} filas={a.filas} datos={datosA} onImportar={() => setSubiendo(true)} onExtranjeras={(l) => setInversiones((x) => ({ ...x, extranjeras: l }))} /> : (<>
+          {soloPlanes ? planesCard : seccion === "renta" ? <Renta inv={inv} filas={a.filas} datos={datosA} onImportar={() => setSubiendo(true)} onExtranjeras={(l) => setInversiones((x) => ({ ...x, extranjeras: l }))} /> : (<>
           <CierreDia a={a} datos={datosA} ai={ai} aiOn={aiOn} onAbrir={setAbierta} guardada={inv.cierreIA || null} onGuardar={(v) => setInversiones((x) => ({ ...x, cierreIA: v }))} />
           {/* Filtro: plataforma y producto. Todo lo de debajo se refiere a lo elegido. */}
           <div className="grid grid-cols-2 gap-2">
@@ -747,6 +759,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
           {(vista === "entidad" ? a.porEntidad : a.porTipo)
             .map((g) => (nivel.e ? { ...g, filas: g.filas.filter((f) => selFilas.includes(f)) } : g)).filter((g) => g.filas.length)
             .map((g, _i, todos) => <Grupo key={g.nombre} g={g} solo={todos.length === 1} datos={datosA} onAbrir={setAbierta} nota={vista === "entidad" && g.nombre === entidadRobo ? notaRobo : null} />)}
+          {!nivel.e && planesCard}
 
           <QueHaMovido a={a} periodo={periodo} partes={partesMov} filasPorId={filasPorId} ai={ai} aiOn={aiOn}
             control={!nivel.e && a.porEntidad.length > 1 && <Seg ariaLabel="Desglosar por" value={desglose} onChange={setDesglose} options={[{ v: "entidad", l: "Plataformas" }, { v: "producto", l: "Productos" }]} />}
@@ -770,7 +783,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
       )}
 
       {asistente && <AnadirInversiones aiOn={aiOn} extranjeras={inv.extranjeras || []}
-        onArchivo={() => { setAsistente(false); setSubiendo(true); }} onCapturas={() => { setAsistente(false); setCapturas(true); }} onMano={() => { setAsistente(false); setEditando({}); }}
+        onArchivo={() => { setAsistente(false); setSubiendo(true); }} onCapturas={() => { setAsistente(false); setCapturas(true); }} onMano={() => { setAsistente(false); setEditando({}); }} onPlan={() => { setAsistente(false); setEditando({ jubilacion: true }); }}
         onExtranjera={(n) => setInversiones((x) => ({ ...x, extranjeras: [...new Set([...(x.extranjeras || []), n])] }))} onClose={() => setAsistente(false)} />}
       {subiendo && <ImportarArchivo entidades={entidades} onImportar={importarArchivo} onClose={() => setSubiendo(false)} onCapturas={() => { setSubiendo(false); setCapturas(true); }} onPegar={() => { setSubiendo(false); setImportando(true); }} />}
       {filaAbierta && <Detalle f={filaAbierta} datos={datosA} onFecha={(id, fecha) => setInversiones((x) => ({ ...x, posiciones: x.posiciones.map((q) => (q.id === id ? (fecha ? { ...q, compra: fecha } : (({ compra, ...r }) => r)(q)) : q)) }))} onClose={() => setAbierta(null)} onEditar={() => { setEditando(filaAbierta.p); setAbierta(null); }} onBorrar={() => borrar(filaAbierta.p.id)} />}
