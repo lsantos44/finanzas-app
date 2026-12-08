@@ -37,10 +37,16 @@ test("el plan de pensiones se sigue aparte, con su ganancia desde que es tuyo", 
   ]);
   await page.goto("/");
   await page.getByRole("button", { name: /Invers/ }).first().click();
-  await expect(page.getByRole("heading", { name: "Plan de pensiones" })).toBeVisible();
-  // 1.000 participaciones × 12 € = 12.000 €, +2.000 € (+20 %) desde que es tuyo.
-  await expect(page.getByText(/^\+2\.000\s?€ \(\+20,0 %\)$/)).toBeVisible();
-  await expect(page.getByText(/^12\.000\s?€$/).first()).toBeVisible();
+  // Plegado, como las plataformas: el total y lo ganado desde que es tuyo.
+  // 1.000 participaciones × 12 € = 12.000 €, +2.000 € (+20 %).
+  const cabecera = page.getByRole("button", { name: /Plan de pensiones/ });
+  await expect(cabecera).toHaveAttribute("aria-expanded", "false");
+  await expect(cabecera).toContainText(/12\.000\s?€/);
+  await expect(cabecera).toContainText(/\+2\.000,00\s?€ \(\+20,00 %\)/);
+  await expect(page.getByLabel("Evolución de Plan de prueba PP")).toHaveCount(0);
+  await cabecera.click();
+  await expect(page.getByLabel("Evolución de Plan de prueba PP")).toBeVisible();
+  await expect(page.getByText("No suma en tu cartera ni en el cierre del día", { exact: false })).toBeVisible();
   // La cartera solo tiene el fondo: 10 × 100 = 1.000 €.
   await expect(page.getByRole("combobox", { name: "Producto" }).locator("option")).toHaveText(["Productos: todos", "Fondo normal"]);
 });
@@ -57,7 +63,7 @@ test("se añade desde «Añadir» como plan de pensiones, con su valor del día 
   await page.getByLabel("Valor ese día en euros").fill("10.000");
   await page.getByLabel("Desde cuándo es tuyo").fill(dias(300)[0]);
   await page.getByRole("button", { name: "Guardar" }).click();
-  await expect(page.getByRole("heading", { name: "Plan de pensiones" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Plan de pensiones/ })).toBeVisible();
   const plan = () => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).inversiones?.posiciones?.find((p) => p.jubilacion) || null);
   await expect.poll(plan).not.toBeNull();
   expect(await plan()).toMatchObject({ simbolo: "0PPLAN.F", valorAlta: 10000, coste: 10000, jubilacion: true });
