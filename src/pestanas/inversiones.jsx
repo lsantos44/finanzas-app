@@ -623,7 +623,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
   const entidades = [...new Set(inv.posiciones.map((p) => p.entidad).filter(Boolean))];
   const planes = planesDe(inv);
   const soloPlanes = !a.filas.length && planes.length > 0 && !inv.posiciones.some((p) => !p.jubilacion);
-  const planesCard = <PlanesPensiones planes={planes} datos={datosA} onEditar={setEditando} onQuitar={(id) => { if (window.confirm("¿Dejar de seguir este plan de pensiones?")) setInversiones((x) => ({ ...x, posiciones: x.posiciones.filter((p) => p.id !== id) })); }} onAnadir={soloPlanes ? () => setAsistente(true) : null} />;
+  const planesCard = <PlanesPensiones planes={planes} datos={datosA} onEditar={setEditando} onQuitar={(id) => { if (window.confirm("¿Dejar de seguir este plan de pensiones?")) setInversiones((x) => ({ ...x, posiciones: x.posiciones.filter((p) => p.id !== id) })); }} onAnadir={soloPlanes ? () => setAsistente(true) : null} solo={soloPlanes} />;
   const filaAbierta = a.filas.find((f) => f.p.id === abierta);
   const entidadDe = (p) => p.entidad || "Sin entidad";
   const selFilas = nivel.id ? a.filas.filter((f) => f.p.id === nivel.id) : nivel.e ? a.filas.filter((f) => entidadDe(f.p) === nivel.e) : a.filas;
