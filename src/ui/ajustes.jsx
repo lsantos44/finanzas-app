@@ -942,7 +942,7 @@ function SaldoOpenRouter({ ai, onSaldo }) {
   // Saldo: el de OpenRouter si lo da; si no, tu dato menos lo gastado desde entonces.
   const estimado = d?.saldo == null && ref && d?.usado != null ? ref.saldo - Math.max(0, d.usado - ref.usado) : null;
   const saldo = d?.saldo ?? estimado;
-  useEffect(() => { if (saldo != null) { try { localStorage.setItem(OR_ULTIMO_KEY, String(saldo)); } catch { /* sin almacenamiento */ } onSaldo?.(saldo); } }, [saldo]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (saldo != null) { try { localStorage.setItem(OR_ULTIMO_KEY, String(saldo)); localStorage.setItem("finz:openrouter-leido", String(Date.now())); } catch { /* sin almacenamiento */ } onSaldo?.(saldo); try { window.dispatchEvent(new CustomEvent("finz-or-saldo", { detail: saldo })); } catch { /* sin eventos */ } } }, [saldo]); // eslint-disable-line react-hooks/exhaustive-deps
   const guardarRef = () => {
     const v = Number(String(txt).replace(/[^\d,.-]/g, "").replace(",", "."));
     if (!isFinite(v) || v < 0 || d?.usado == null) return;
