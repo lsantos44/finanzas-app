@@ -1,5 +1,5 @@
 import { C, fmtE0, nombreActivo, tipoActivo, tnum } from "../core.js";
-import { analizarInversiones } from "../inversiones.js";
+import { analizarInversiones, evolucionPlan, planesDe, valorPlanEn } from "../inversiones.js";
 import { deudaEn, estadoPrestamo, mesAnio, simularAmortizacion } from "../prestamo.js";
 import { Card } from "./comunes.jsx";
 import { ChevronRight } from "lucide-react";
@@ -19,6 +19,7 @@ const duracion = (m) => { const a = Math.floor(m / 12), r = m % 12; return [a ? 
 const BLOQUES = {
   liquidez: { l: "Liquidez", d: "Saldo de tus cuentas", color: "#0ea5e9" },
   inversiones: { l: "Inversiones", d: "Fondos, acciones y ETF", color: "#6366f1", tab: "inversiones" },
+  jubilacion: { l: "Plan de pensiones", d: "No disponible hasta la jubilación", color: "#8b5cf6", tab: "inversiones" },
   inmueble: { l: "Inmuebles", color: "#10b981", tab: "activos" },
   vehiculo: { l: "Vehículos", color: "#f59e0b", tab: "activos" },
   otro: { l: "Otros bienes", color: "#94a3b8", tab: "activos" },
@@ -31,9 +32,11 @@ export function usePatrimonio({ assets, inversiones, movs, saldo, saldoSerie }) 
     const reales = { ...(inversiones || {}), posiciones: (inversiones?.posiciones || []).filter((p) => !p.ejemplo) };
     const a = reales.posiciones.length ? analizarInversiones(reales, leerPrecios() || { series: {}, meta: {} }, movs) : null;
     const hayCartera = !!(a && a.total > 0);
+    // Planes de pensiones: son tuyos, pero aparte (no se pueden usar hasta la jubilación).
+    const planes = planesDe(reales).map((pl) => evolucionPlan(pl, leerPrecios() || { series: {}, meta: {} })).filter((e) => !e.sinPrecio);
     // Liquidez: el saldo del banco al día; sin banco conectado, el último saldo de tus extractos.
     const ultimoExtracto = !saldo && saldoSerie?.length ? saldoSerie[saldoSerie.length - 1] : null;
-    const valores = { liquidez: saldo ? saldo.amount : ultimoExtracto ? ultimoExtracto.saldo : 0, inversiones: hayCartera ? a.total : 0, inmueble: 0, vehiculo: 0, otro: 0 };
+    const valores = { liquidez: saldo ? saldo.amount : ultimoExtracto ? ultimoExtracto.saldo : 0, inversiones: hayCartera ? a.total : 0, jubilacion: planes.reduce((t, e) => t + e.valor, 0), inmueble: 0, vehiculo: 0, otro: 0 };
     const sinValor = [];
     let fueraInversion = 0; // activos «inversión» con valor: ya están en la pestaña Inversiones
     for (const x of assets || []) {
@@ -55,15 +58,17 @@ export function usePatrimonio({ assets, inversiones, movs, saldo, saldoSerie }) 
     const puntos = [];
     for (let i = 12; i >= 0; i--) {
       const d = i === 0 ? hoy : finMes(new Date(hoy.getFullYear(), hoy.getMonth() - i, 1));
-      let liq = valores.liquidez, inv = valores.inversiones;
+      let liq = valores.liquidez, inv = valores.inversiones, jub = valores.jubilacion;
       if (serieSaldo && i > 0) { const s = [...serieSaldo].reverse().find((x) => x.d <= d.getTime()); liq = s ? s.saldo : null; }
       if (serieInv && i > 0) { const k = iso(d); const s = [...serieInv].reverse().find((x) => x.d <= k); inv = s ? s.valor : 0; }
+      if (planes.length && i > 0) { const k = iso(d); jub = planes.reduce((t, e) => t + valorPlanEn(e, k), 0); }
       const dd = prestamos.reduce((t, p) => t + deudaEn(p.asset.prestamo, d), 0);
       if (liq == null) continue;
-      puntos.push({ d, liq, inv, deuda: dd, neto: liq + inv + fijos - dd });
+      // En la tabla de cambios, el plan cuenta con las inversiones.
+      puntos.push({ d, liq, inv: inv + jub, deuda: dd, neto: liq + inv + jub + fijos - dd });
     }
     let cambio = null;
-    if (puntos.length >= 2 && (serieSaldo || serieInv || prestamos.length)) {
+    if (puntos.length >= 2 && (serieSaldo || serieInv || planes.length || prestamos.length)) {
       const p0 = puntos[0], p1 = puntos[puntos.length - 1];
       cambio = { desde: p0.d, neto: p1.neto - p0.neto, antes: { ...p0, fijos }, ahora: { ...p1, fijos } };
     }

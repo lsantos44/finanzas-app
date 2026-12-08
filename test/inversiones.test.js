@@ -409,3 +409,30 @@ describe("cierre del día (datos inventados)", () => {
     expect(textoProximo(m.proximo)).toBe("Se actualiza hoy a las 17:35");
   });
 });
+
+describe("planes de pensiones", async () => {
+  const { evolucionPlan, planesDe, valorPlanEn } = await import("../src/inversiones.js");
+  // Datos inventados: un plan que valía 1.000 € el día que pasó a ser tuyo.
+  const plan = normalizarPosiciones([{ nombre: "Plan de prueba", entidad: "Banco", simbolo: "F1", valorAlta: 1000, coste: 1000, alta: "2026-11-20", compra: "2026-11-20", jubilacion: true }], "2026-11-27")[0];
+  it("se guarda como plan y no entra en la cartera", () => {
+    expect(plan.jubilacion).toBe(true);
+    const inv = { posiciones: [plan, { id: "f2", nombre: "Fondo", tipo: "fondo", simbolo: "F2", participaciones: 10, coste: 200, alta: "2026-11-20" }] };
+    const r = analizarInversiones(inv, datos, []);
+    expect(r.filas.map((f) => f.p.id)).toEqual(["f2"]);
+    expect(planesDe(inv)).toHaveLength(1);
+  });
+  it("sigue su valor con el valor liquidativo de cada día, desde que es tuyo", () => {
+    const ev = evolucionPlan(plan, datos);
+    expect(ev.unidades).toBeCloseTo(100, 6);
+    expect(ev.valor).toBeCloseTo(1200, 6);
+    expect(ev.ganancia).toBeCloseTo(200, 6);
+    expect(ev.pct).toBeCloseTo(0.2, 6);
+    expect(ev.fecha).toBe("2026-11-27");
+    expect(ev.serie[0]).toEqual(["2026-11-20", 1000]);
+    expect(valorPlanEn(ev, "2026-11-19")).toBe(0);
+    expect(valorPlanEn(ev, "2026-11-25")).toBeCloseTo(1100, 6);
+  });
+  it("sin precios lo dice en vez de inventar", () => {
+    expect(evolucionPlan({ ...plan, simbolo: "NO-HAY" }, datos).sinPrecio).toBe(true);
+  });
+});

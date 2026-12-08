@@ -5,12 +5,14 @@
    vienen de tu servidor (/inversiones/precios), que los baja cada noche de Yahoo Finance.
 
    Posición: { id, nombre, entidad, tipo: "accion" | "fondo", isin?, simbolo?, divisa?,
-               participaciones?, valorAlta?, coste?, alta: "AAAA-MM-DD", robo?, pesoObjetivo? }
+               participaciones?, valorAlta?, coste?, alta: "AAAA-MM-DD", robo?, pesoObjetivo?, jubilacion? }
    - participaciones o, si no se saben (los fondos muestran el valor, no las participaciones),
      valorAlta: se convierte en participaciones con el precio del día de alta.
    - coste: lo que pusiste en euros (null si no se sabe: entonces no hay resultado).
    - robo: forma parte de una cartera automatizada que recibe aportaciones periódicas; cada
      aportación se reparte según pesoObjetivo (o, sin él, según el valor de cada fondo).
+   - jubilacion: plan de pensiones. Solo se sigue su evolución (valor liquidativo diario): va
+     aparte, sin entrar en la cartera, el cierre del día ni la Renta. Ver evolucionPlan.
    Aportación: { patron, importe, desde } → las transferencias con ese concepto y ese importe
    (±15 %) posteriores a «desde» son aportaciones a la cartera automatizada. */
 
@@ -186,7 +188,8 @@ function variacion(serie, dias) {
 /* Todo lo que enseña la pestaña, a partir de posiciones, precios y movimientos. */
 export function analizarInversiones(inv, datos, movs) {
   // Lo vendido del todo no está en tu cartera (sus ventas cuentan en la Renta).
-  const posiciones = (inv?.posiciones || []).filter((p) => !cerrada(p));
+  // Los planes de pensiones van aparte (evolucionPlan): no se pueden tocar hasta la jubilación.
+  const posiciones = (inv?.posiciones || []).filter((p) => !cerrada(p) && !p.jubilacion);
   const aportes = aportacionesDe(movs, inv?.aportacion);
   const previas = inv?.aportacion ? aportacionesDe(movs, { ...inv.aportacion, desde: "0000-00-00" }).filter((a) => a.fecha <= (inv.aportacion.desde || "0000-00-00")) : [];
   const lotes = calcularLotes({ posiciones }, datos, aportes, previas);
@@ -489,6 +492,7 @@ export function normalizarPosiciones(lista, hoy) {
     if (!(p.participaciones > 0) && !(p.valorAlta > 0) && !p.ops) throw new Error(`«${p.nombre}»: indica participaciones o valor actual.`);
     p.coste = coste > 0 ? coste : null;
     if (x.robo) p.robo = true;
+    if (x.jubilacion) { p.jubilacion = true; delete p.robo; }
     // Cotización ya revisada (elegida a mano o por el servidor): no se vuelve a buscar sola.
     if (x.revisado) p.revisado = true;
     if (x.buscado) p.buscado = true;
@@ -681,3 +685,29 @@ export function cierreDelDia(a, datos, ahora = new Date()) {
 
 // «Se actualiza hoy a las 17:35» / «… el mar 2 dic a las 17:35» / «Se completa a las 22:00 (cierre de EE. UU.)».
 export const textoProximo = (p) => (!p ? "" : p.hora === "22:00" ? "Se completa a las 22:00, al cierre de EE. UU." : `Se actualiza ${p.hoy ? "hoy" : `el ${new Date(p.dia + "T12:00:00").toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }).replace(",", "")}`} a las ${p.hora}`);
+
+/* ---------- Planes de pensiones ----------
+   Solo se sigue cómo evolucionan: participaciones (las que se sepan o, si no, el valor de un día
+   convertido con el valor liquidativo de ese día) por el valor liquidativo de cada día. La base es
+   lo que valía cuando empezó a ser tuyo (`coste` o `valorAlta`). */
+export const planesDe = (inv) => (inv?.posiciones || []).filter((p) => p.jubilacion && !cerrada(p));
+export function evolucionPlan(p, datos) {
+  const u = unidadesBase(p, datos);
+  const inicio = p.compra || p.alta;
+  const s = u ? serieEUR(p, datos, inicio || "0000-00-00") : [];
+  if (!u || !s.length) return { p, sinPrecio: true, base: p.coste ?? p.valorAlta ?? null, inicio };
+  const serie = s.map(([f, v]) => [f, u * v]);
+  const [fecha, valor] = serie[serie.length - 1];
+  const base = p.coste ?? p.valorAlta ?? serie[0][1];
+  return {
+    p, unidades: u, serie, fecha, valor, base, inicio,
+    ganancia: valor - base, pct: base ? valor / base - 1 : null,
+    ultimoDia: serie.length > 1 ? valor - serie[serie.length - 2][1] : null,
+    precio: s[s.length - 1][1],
+  };
+}
+// Valor de un plan en una fecha (0 antes de tenerlo): para la evolución del patrimonio.
+export function valorPlanEn(ev, fecha) {
+  if (!ev?.serie?.length || fecha < ev.serie[0][0]) return 0;
+  return cierreEn(ev.serie, fecha) ?? 0;
+}
