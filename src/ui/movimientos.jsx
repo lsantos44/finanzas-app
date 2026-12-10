@@ -280,7 +280,7 @@ function PendientesPanel({ movsPend, amb, assets, setAssets, applyPending, aiOn,
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <CatSelect value={cat} allowEmpty onChange={(v) => setEdit(g.key, { cat: v, _ai: false })} className="min-w-0 flex-1 basis-[45%] sm:basis-auto" />
                   <AssetSelect value={asset ?? ""} assets={assets} onCreateAsset={createAssetLocal} onChange={(v) => setEdit(g.key, { asset: v })} className="min-w-0 flex-1 basis-[45%] sm:basis-auto" />
-                  {onToggleGroup && <GroupTags mov={{ id: g.ids[0], pattern: g.pattern }} groups={tagGroups || []} onToggle={onToggleGroup} onCreateGroup={onCreateGroup} />}
+                  {onToggleGroup && <GroupTags mov={{ id: g.ids[0], pattern: g.pattern }} todos={g.count} groups={tagGroups || []} onToggle={onToggleGroup} onCreateGroup={onCreateGroup} />}
                   {onNoteAll && <button type="button" onClick={() => { setGNoting(gNoting === g.key ? null : g.key); setGNoteText(gNote || ""); }} className="rounded-lg border px-2 py-1.5 text-xs text-slate-500 hover:bg-slate-50" style={{ borderColor: C.line }}>{gNote || gMixed ? `🏷️ ${gNote || "varios"}` : "+ apodo a todos"}</button>}
                 </div>
                 {onNoteAll && gNoting === g.key && (
@@ -400,8 +400,12 @@ function SplitEditor({ mov, onSave, onCancel }) {
   );
 }
 
-function GroupTags({ mov, groups, onToggle, onCreateGroup }) {
+// todos: nº de movimientos del comercio cuando se etiqueta desde su cabecera (se aplica a todos);
+// sin él, la etiqueta es solo de este movimiento.
+function GroupTags({ mov, groups, onToggle, onCreateGroup, todos: n }) {
   const [open, setOpen] = useState(false);
+  // En pasarelas y operaciones genéricas (Bizum, transferencias) cada cargo es de alguien distinto.
+  const todos = n > 1 && identifiesMerchant(mov.pattern) ? n : 0;
   const inGroups = groups.filter((g) => movInGroup(mov, g));
   return (
     <div className="relative">
@@ -418,20 +422,21 @@ function GroupTags({ mov, groups, onToggle, onCreateGroup }) {
               <span className="text-xs font-semibold text-slate-500">Etiquetas de «{(mov.concept || mov.pattern || "").slice(0, 22)}»</span>
               <button type="button" onClick={() => setOpen(false)} aria-label="Cerrar" className="rounded p-1 text-slate-400 hover:bg-slate-100"><X size={16} /></button>
             </div>
+            <div className="px-2 pb-1 text-[11px] text-slate-400">{todos > 1 ? `Se aplica a los ${todos} movimientos de este comercio` : "Solo este movimiento"}</div>
             {groups.length === 0 && <div className="px-2 py-1.5 text-xs text-slate-500">No hay etiquetas todavía.</div>}
             {groups.map((g) => {
               const inIt = movInGroup(mov, g);
               const byKw = g.keywords?.some((k) => k && stripAccents(mov.pattern.toUpperCase()).includes(stripAccents(k.toUpperCase())));
               return (
                 <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-slate-50">
-                  <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={inIt} onChange={() => onToggle(mov, g)} />
+                  <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={inIt} onChange={() => onToggle(mov, g, !!todos)} />
                   <span>{g.emoji}</span><span className="flex-1 truncate">{g.name}</span>
                   {byKw && inIt && <span className="text-[10px] text-slate-400" title="Coincide por palabra clave">auto</span>}
                 </label>
               );
             })}
-            <button type="button" onClick={() => { setOpen(false); onCreateGroup(mov); }} className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50">
-              <Plus size={13} /> Nueva etiqueta con este gasto
+            <button type="button" onClick={() => { setOpen(false); onCreateGroup(mov, !!todos); }} className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50">
+              <Plus size={13} /> {todos > 1 ? "Nueva etiqueta con estos gastos" : "Nueva etiqueta con este gasto"}
             </button>
           </div>
         </>

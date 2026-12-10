@@ -2207,16 +2207,15 @@ function AppMain() {
   }, [movs]);
 
   /* ---------- Etiquetado de grupos de gasto ---------- */
-  // Etiquetar identifica el comercio, no un cargo suelto: se aplica a TODOS los
-  // movimientos del mismo patrón (los de nombre idéntico), no solo al que pulsas.
-  // Excepciones: pasarelas (PayPal, Stripe…), donde cada cargo es un comercio distinto, y
-  // operaciones genéricas del banco ("TRANSFER INMEDIATA", "BIZUM"), donde el patrón es el
-  // tipo de operación y no el destinatario: ahí etiquetar uno arrastraba a todos los demás.
+  // Desde un movimiento suelto, la etiqueta es solo de ese movimiento. Desde la cabecera de
+  // un comercio (todos = true) se aplica a todos los del mismo patrón, salvo pasarelas
+  // (PayPal, Stripe…) y operaciones genéricas del banco ("TRANSFER INMEDIATA", "BIZUM"),
+  // donde el patrón es el tipo de operación y no el destinatario.
   const samePatternIds = (mov) => (identifiesMerchant(mov.pattern)
     ? movs.filter((m) => m.pattern === mov.pattern).map((m) => m.id)
     : [mov.id]);
-  const toggleGroup = (mov, g) => {
-    const ids = samePatternIds(mov);
+  const toggleGroup = (mov, g, todos = false) => {
+    const ids = todos ? samePatternIds(mov) : [mov.id];
     const idset = new Set(ids);
     setGroups((gs) => gs.map((x) => {
       if (x.id !== g.id) return x;
@@ -2234,11 +2233,11 @@ function AppMain() {
       return { ...x, movementIds, excludedIds };
     }));
   };
-  const createGroupFromMov = (mov) => {
+  const createGroupFromMov = (mov, todos = false) => {
     const raw = (mov.pattern || mov.concept || "Grupo").trim().split(/\s+/).slice(0, 2).join(" ").toLowerCase();
     const name = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "Nueva etiqueta";
     const color = GROUP_COLORS[groups.length % GROUP_COLORS.length];
-    const g = { id: "g" + Date.now(), name, emoji: "🏷️", color, keywords: [], movementIds: samePatternIds(mov), excludedIds: [] };
+    const g = { id: "g" + Date.now(), name, emoji: "🏷️", color, keywords: [], movementIds: todos ? samePatternIds(mov) : [mov.id], excludedIds: [] };
     setGroups((gs) => [...gs, g]);
     setDrill(null);
     // "Etiquetas" vive dentro del combo "Activos": hay que abrir esa pestaña y su sub-vista,
