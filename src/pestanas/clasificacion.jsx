@@ -134,7 +134,7 @@ function ClasificacionTab({ movs, assets, groups, onRecat, onReasset, onReassetA
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <CatSelect value={cat === "· dividido" ? "" : cat} allowEmpty onChange={(v) => onRecat(g.rep, v, !g.proc)} className="min-w-0 flex-1 basis-[45%] sm:basis-auto sm:w-44" />
                   <AssetSelect value={assetVal} assets={assets} onCreateAsset={onCreateAsset} onChange={(v) => onReassetAll(g.rep, v)} className="min-w-0 flex-1 basis-[45%] sm:basis-auto sm:w-36" />
-                  <GroupTags mov={g.rep} groups={groups} onToggle={onToggleGroup} onCreateGroup={onCreateGroup} />
+                  <GroupTags mov={g.rep} todos={g.proc ? undefined : g.count} groups={groups} onToggle={onToggleGroup} onCreateGroup={onCreateGroup} />
                   {onNoteAll && (gNote
                     ? <button type="button" onClick={() => { setGNoting(g.pattern); setGNoteText(gNote); }} className="inline-flex max-w-[140px] items-center rounded-lg px-2 py-1 text-xs font-medium" style={{ background: C.accentSoft, color: C.accent }} title="Editar apodo de todos"><span className="truncate">🏷️ {gNote}</span></button>
                     : gMixed
