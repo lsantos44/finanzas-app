@@ -18,7 +18,9 @@ describe("explicar el cierre del día", () => {
     expect(user).toMatch(/Sesión de bolsa del martes, 1 de diciembre de 2026/);
     expect(user).toMatch(/valor publicado del viernes, 27 de noviembre de 2026/);
     expect(user).not.toMatch(/Periodo:/);
-    expect(cuerpo.plugins).toEqual([{ id: "web", max_results: 5 }]);
+    // Ahorro: 3 resultados web y poco razonamiento desde el primer intento.
+    expect(cuerpo.plugins).toEqual([{ id: "web", max_results: 3 }]);
+    expect(cuerpo.reasoning).toEqual({ effort: "low" });
     expect(cuerpo.messages[0].content).toMatch(/no hagas preguntas|no las cuestiones/i);
     expect(r.conWeb).toBe(true);
   });

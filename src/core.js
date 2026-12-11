@@ -3355,6 +3355,11 @@ const esOpenRouter = (cfg) => !!cfg && cfg.provider !== "claude" && /(^|\.)openr
 const viaServidor = (cfg) => !!cfg && cfg.provider !== "claude" && (!!cfg.casa || (!!hostDe(cfg.baseUrl) && hostDe(cfg.baseUrl) === hostDe(loadBank().workerUrl)));
 const aiSupportsWeb = (cfg) => !cfg || cfg.provider === "claude" || esOpenRouter(cfg) || viaServidor(cfg);
 const OR_WEB_RESULTADOS = 3;    // resultados por consulta en OpenRouter (cada uno se cobra)
+// Tareas automáticas (clasificar, explicar el cierre): con un modelo que «razona», pensar a fondo
+// multiplica lo que se paga (el razonamiento se cobra como texto de salida) sin mejorar una
+// categoría o un resumen de noticias. Solo en OpenRouter (directo o por tu servidor), que lo
+// entiende; otros proveedores podrían rechazar el campo.
+const pocoRazonamiento = (cfg) => (cfg && cfg.provider !== "claude" && (esOpenRouter(cfg) || viaServidor(cfg)) ? { reasoning: { effort: "low" } } : null);
 const OR_WEB_USD = 0.004;       // OpenRouter: unos $4 por cada 1.000 resultados
 
 /* Un modelo por tarea, porque no cuestan lo mismo ni hacen lo mismo:
@@ -3555,7 +3560,9 @@ async function aiExplicarInversiones(aiCfg, { desde, hasta, items }) {
   const user = `${cuando}\nProductos:\n${lista}\n\nNoticias de bolsa de ${dia ? fechaLargaIA(desde) : `${fechaLargaIA(desde)} a ${fechaLargaIA(hasta)}`} sobre: ${items.slice(0, 8).map((x) => x.ticker || x.nombre).join(", ")}.`;
   const web = aiSupportsWeb(aiCfg);
   const webTools = web && (!aiCfg || aiCfg.provider === "claude") ? [{ type: "web_search_20250305", name: "web_search", max_uses: 4 }] : null;
-  const extra = web && aiCfg && aiCfg.provider !== "claude" ? { plugins: [{ id: "web", max_results: 5 }] } : null;
+  // 3 resultados web (cada uno se cobra y sus textos van como entrada): bastan para un día.
+  const conWebOR = web && aiCfg && aiCfg.provider !== "claude" ? { plugins: [{ id: "web", max_results: OR_WEB_RESULTADOS }] } : null;
+  const extra = conWebOR || pocoRazonamiento(aiCfg) ? { ...(conWebOR || {}), ...(pocoRazonamiento(aiCfg) || {}) } : null;
   const system = EXPLICAR_INV_BASE + (web ? EXPLICAR_INV_WEB : EXPLICAR_INV_SIN_WEB);
   let { text, citas, stop } = await aiText(aiCfg, { system, user, maxTokens: 4000, webTools, model: AI_MODEL.chat, extra });
   // Cortada: los modelos que «razonan» gastan parte del límite pensando y la explicación se
@@ -3716,9 +3723,10 @@ async function aiCategorizePatterns(patterns, useWeb = false, aiCfg = null, ejem
     const justo = 400 + chunk.length * 60;
     const maxTokens = Math.min(4000, aiCfg && aiCfg.provider !== "claude" ? Math.max(justo, 4000) : justo);
     try {
-      const extra = web && esOpenRouter(aiCfg) ? { plugins: [{ id: "web", max_results: OR_WEB_RESULTADOS }] } : null;
+      const conWebOR = web && esOpenRouter(aiCfg) ? { plugins: [{ id: "web", max_results: OR_WEB_RESULTADOS }] } : null;
+      const extra = conWebOR || pocoRazonamiento(aiCfg) ? { ...(conWebOR || {}), ...(pocoRazonamiento(aiCfg) || {}) } : null;
       const { text, usage } = await aiText(aiCfg, { system, user, maxTokens, webTools, model, extra });
-      if (extra) searches += 1;
+      if (conWebOR) searches += 1;
       searches += usage?.server_tool_use?.web_search_requests || 0;
       const obj = extractJSONObject(text);
       // Claves tolerantes: algunos modelos cambian mayúsculas, acentos o espacios.
@@ -3735,6 +3743,32 @@ async function aiCategorizePatterns(patterns, useWeb = false, aiCfg = null, ejem
   if (!anyOk) throw lastErr || new Error("La IA no devolvió ninguna categoría utilizable");
   const unresolved = patterns.map((p) => p.pattern).filter((p) => !out[p]);
   return { map: out, unresolved, searches };
+}
+
+/* Lo que la IA ya ha sugerido, por comercio: { patrón: { c: categoría o null (no lo supo), t } }.
+   Sin esto, cada sincronización del banco con movimientos por revisar volvía a mandar a la IA
+   TODOS los pendientes (hasta 200 comercios, unos 10 lotes), aunque ya se hubieran sugerido y
+   siguieran sin revisar: el mismo gasto una y otra vez. Ahora solo van los que no se han
+   preguntado nunca (o hace más de 90 días). */
+const IA_SUG_KEY = "finz:ia-sugerencias:v1";
+const IA_SUG_MS = 90 * 864e5;
+function leerSugerenciasIA() {
+  try {
+    const o = JSON.parse(localStorage.getItem(IA_SUG_KEY) || "{}");
+    const ahora = Date.now(), out = {};
+    for (const [k, v] of Object.entries(o || {})) if (v && typeof v.t === "number" && ahora - v.t < IA_SUG_MS) out[k] = v;
+    return out;
+  } catch { return {}; }
+}
+function guardarSugerenciasIA(map, sinSaber = []) {
+  try {
+    const o = leerSugerenciasIA(), t = Date.now();
+    for (const [k, c] of Object.entries(map || {})) o[k] = { c, t };
+    for (const k of sinSaber) if (!o[k]?.c) o[k] = { c: null, t };
+    // Tope: los 3.000 más recientes.
+    const ents = Object.entries(o).sort((a, b) => b[1].t - a[1].t).slice(0, 3000);
+    localStorage.setItem(IA_SUG_KEY, JSON.stringify(Object.fromEntries(ents)));
+  } catch { /* sin espacio: se volverá a preguntar */ }
 }
 
 /* Ejemplos para la IA: comercios que ya has clasificado tú (o tus reglas), uno por comercio,
@@ -4118,6 +4152,8 @@ export {
   aiLeerCapturas,
   firmaSync,
   aiEjemplos,
+  leerSugerenciasIA,
+  guardarSugerenciasIA,
   ACCESO_GUARDADO_KEY,
   ACCESS_ITER,
   ACCESS_KEY,
