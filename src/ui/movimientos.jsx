@@ -1,4 +1,4 @@
-import { C, IMPORT_CURRENCIES, WEB_SEARCH_USD, aiCategorizePatterns, aiSupportsWeb, estimateWebCostUSD, expandParts, fmtDate, fmtE, identifiesMerchant, isProcessorPattern, isRefund, lockBodyScroll, monthKey, movInGroup, needsAmount, nfNum, orderByInfoGain, stripAccents, tnum, toDateInput, unlockBodyScroll } from "../core.js";
+import { C, CATEGORIES, IMPORT_CURRENCIES, WEB_SEARCH_USD, aiCategorizePatterns, guardarSugerenciasIA, leerSugerenciasIA, aiSupportsWeb, estimateWebCostUSD, expandParts, fmtDate, fmtE, identifiesMerchant, isProcessorPattern, isRefund, lockBodyScroll, monthKey, movInGroup, needsAmount, nfNum, orderByInfoGain, stripAccents, tnum, toDateInput, unlockBodyScroll } from "../core.js";
 import { AssetSelect, Btn, Card, CatSelect, Modal, Money, Pill, Seg } from "./comunes.jsx";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Scissors, Search, Sparkles, Star, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -147,12 +147,24 @@ function PendientesPanel({ movsPend, amb, assets, setAssets, applyPending, aiOn,
       const sinComercio = groups.filter((g) => !identifiesMerchant(g.pattern)).length;
       const paraTi = sinComercio ? ` ${sinComercio === 1 ? "Queda 1 transferencia u operación" : `Quedan ${sinComercio} transferencias u operaciones`} sin comercio: la IA no puede saber para qué ${sinComercio === 1 ? "es" : "son"}; clasifícalas tú y se aprenderán por importe.` : "";
       if (!payload.length) { setUnresolved([]); setAiNote(paraTi.trim()); return; }
-      const { map, unresolved: left } = await aiCategorizePatterns(payload, false, ai, aiEjemplos?.() || []);
+      // Lo ya sugerido otra vez no se paga: se reutiliza. En el disparo automático tampoco se
+      // vuelve a preguntar lo que la IA no supo; al pulsar el botón, eso sí se reintenta.
+      const cache = leerSugerenciasIA();
+      const guardadas = {};
+      for (const p of payload) { const c = cache[p.pattern]?.c; if (c && CATEGORIES.includes(c)) guardadas[p.pattern] = c; }
+      const pedir = payload.filter((p) => !guardadas[p.pattern] && !(silent && cache[p.pattern]));
+      let map = {}, left = [];
+      if (pedir.length) {
+        ({ map, unresolved: left } = await aiCategorizePatterns(pedir, false, ai, aiEjemplos?.() || []));
+        guardarSugerenciasIA(map, left);
+      }
+      const todas = { ...guardadas, ...map };
+      left = payload.map((p) => p.pattern).filter((p) => !todas[p]);
       setUnresolved(left);
       setWebDone(false);
-      if (Object.keys(map).length === 0) { setAiNote("La IA no ha reconocido ninguno de estos comercios. Clasifícalos a mano o búscalos en la web." + paraTi); return; }
-      applySuggestions(map);
-      setAiNote(`${Object.keys(map).length} de ${payload.length} comercios reconocidos sin salir a internet.` + paraTi);
+      if (Object.keys(todas).length === 0) { setAiNote("La IA no ha reconocido ninguno de estos comercios. Clasifícalos a mano o búscalos en la web." + paraTi); return; }
+      applySuggestions(todas);
+      setAiNote(`${Object.keys(todas).length} de ${payload.length} comercios reconocidos sin salir a internet.` + paraTi);
     } catch (err) {
       // En el disparo automático no gritamos en rojo, pero callarse del todo deja al
       // usuario sin saber por qué no hay sugerencias. Un aviso discreto y accionable.
@@ -173,6 +185,7 @@ function PendientesPanel({ movsPend, amb, assets, setAssets, applyPending, aiOn,
       const byPattern = new Map(groups.map((g) => [g.pattern, g]));
       const payload = unresolved.map((p) => { const g = byPattern.get(p); return { pattern: p, sign: (g?.total ?? -1) > 0 ? 1 : -1, importe: g ? Math.abs(g.total) / (g.count || 1) : undefined }; });
       const { map, unresolved: left, searches } = await aiCategorizePatterns(payload, true, ai, aiEjemplos?.() || []);
+      guardarSugerenciasIA(map);
       applySuggestions(map);
       setUnresolved(left);
       setWebDone(true);

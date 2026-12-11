@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { aiCategorizePatterns, aiEjemplos, classifyForImport, rebuildRules, DEFAULT_RULES, PRIO } from "../src/core.js";
+import { aiCategorizePatterns, aiEjemplos, guardarSugerenciasIA, leerSugerenciasIA, classifyForImport, rebuildRules, DEFAULT_RULES, PRIO } from "../src/core.js";
 import { mk } from "./helpers.js";
 
 const proveedor = { provider: "openai", baseUrl: "https://ia.example/v1", model: "un-modelo", apiKey: "k" };
@@ -81,6 +81,8 @@ describe("pistas y búsqueda web", () => {
     await aiCategorizePatterns([{ pattern: "CASA MAESTRANZA", sign: -1, importe: 5.4 }], false, proveedor);
     expect(llamadas[0].messages[1].content).toContain("CASA MAESTRANZA | gasto | ~5,40 € por movimiento");
     expect(llamadas[0].plugins).toBeUndefined();
+    // Un proveedor que no es OpenRouter podría rechazar el campo: no se manda.
+    expect(llamadas[0].reasoning).toBeUndefined();
   });
   it("con OpenRouter, «Buscar en la web» activa su búsqueda", async () => {
     expect(aiSupportsWeb(openrouter)).toBe(true);
@@ -88,7 +90,28 @@ describe("pistas y búsqueda web", () => {
     const llamadas = responde({ "TOR GEST SAS": "Parking" });
     const { map, searches } = await aiCategorizePatterns([{ pattern: "TOR GEST SAS", sign: -1, importe: 6.9 }], true, openrouter);
     expect(llamadas[0].plugins).toEqual([{ id: "web", max_results: 3 }]);
+    expect(llamadas[0].reasoning).toEqual({ effort: "low" });
     expect(map["TOR GEST SAS"]).toBe("Parking");
     expect(searches).toBe(1);
+  });
+});
+
+describe("sugerencias de la IA guardadas por comercio", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const almacen = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+  it("guarda lo sugerido y lo que no supo, y caduca a los 90 días", () => {
+    const ls = almacen();
+    vi.stubGlobal("localStorage", ls);
+    guardarSugerenciasIA({ "COMERCIO UNO": "Supermercado" }, ["COMERCIO DOS"]);
+    const c = leerSugerenciasIA();
+    expect(c["COMERCIO UNO"].c).toBe("Supermercado");
+    expect(c["COMERCIO DOS"].c).toBeNull();
+    // Lo que no supo no pisa una categoría ya sabida.
+    guardarSugerenciasIA({}, ["COMERCIO UNO"]);
+    expect(leerSugerenciasIA()["COMERCIO UNO"].c).toBe("Supermercado");
+    const viejo = JSON.parse(ls.getItem("finz:ia-sugerencias:v1"));
+    viejo["COMERCIO UNO"].t = Date.now() - 91 * 864e5;
+    ls.setItem("finz:ia-sugerencias:v1", JSON.stringify(viejo));
+    expect(leerSugerenciasIA()["COMERCIO UNO"]).toBeUndefined();
   });
 });
