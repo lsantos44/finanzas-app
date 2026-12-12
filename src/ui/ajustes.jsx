@@ -1,4 +1,4 @@
-import { gastoIAEn, AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, esOpenRouter, viaServidor, fmtCuando, fmtDate, fmtE, fmtE0, nfEUR, nfNum, openRouterSaldo, tnum } from "../core.js";
+import { gastoIAEn, MODELO_AUTO_DEF, MODELOS_AUTO, AI_PRESETS, ALL_TABS, BUILD_STAMP, C, RASGOS_BACKEND, buildICS, esOpenRouter, viaServidor, fmtCuando, fmtDate, fmtE, fmtE0, nfEUR, nfNum, openRouterSaldo, tnum } from "../core.js";
 import { Btn, Grupo, Modal, Seg } from "./comunes.jsx";
 import { AccesoOtroNavegador, PrimerosPasos } from "./portada.jsx";
 import { PersonasDeCasa } from "./casa.jsx";
@@ -105,7 +105,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
     setAi((c) => ({ ...c, provider: "openai_compat", casa: true, baseUrl: "", apiKey: "", model: c.casa ? c.model : "google/gemini-2.5-flash", modeloDueno: c.casa ? c.modeloDueno : false }));
     setAiOn(true);
     bankFetch("/miembros/yo", 15000).then((r) => (r.ok ? r.json() : null)).then((d) => {
-      if (d?.iaModelo) setAi((c) => (c.casa ? { ...c, model: d.iaModelo, modeloDueno: true } : c));
+      if (d?.iaModelo) setAi((c) => (c.casa ? { ...c, model: d.iaModelo, modeloDueno: true, modeloAutoDueno: typeof d.iaModeloAuto === "string" ? d.iaModeloAuto : "" } : c));
     }).catch(() => {});
   };
   const openSnaps = async () => { setSnapsOpen(true); setSnaps(await onListSnaps()); };
@@ -458,6 +458,20 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
                       className="mt-0.5 w-full rounded-lg border px-2.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }} />
                   </label>
                 </div>
+                {!ai.casa && (esOpenRouter(ai) || viaServidor(ai)) && (() => {
+                  const actual = ai.modeloAuto === undefined ? MODELO_AUTO_DEF : (ai.modeloAuto || "");
+                  const opciones = MODELOS_AUTO.some((m) => m.id === actual) || !actual ? MODELOS_AUTO : [...MODELOS_AUTO, { id: actual, l: actual, precio: "" }];
+                  return (
+                    <label className="block text-xs text-slate-600">Modelo para tareas automáticas
+                      <select value={actual} onChange={(e) => setAi((c) => ({ ...c, modeloAuto: e.target.value }))} aria-label="Modelo para tareas automáticas"
+                        className="mt-0.5 w-full rounded-lg border bg-white px-2.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ borderColor: C.line }}>
+                        {opciones.map((m) => <option key={m.id} value={m.id}>{m.l}{m.id === MODELO_AUTO_DEF ? " (recomendado)" : ""}{m.precio ? ` · ${m.precio}` : ""}</option>)}
+                        <option value="">El mismo que el asistente{ai.model ? ` (${ai.model})` : ""}</option>
+                      </select>
+                      <span className="mt-0.5 block text-[11px] text-slate-400">Clasificar comercios y explicar el cierre del día se piden solos y a menudo: con uno económico gastas mucho menos. El asistente sigue con tu modelo. Precio por millón de tokens (entrada / salida).</span>
+                    </label>
+                  );
+                })()}
                 <p className="text-[11px] leading-relaxed text-slate-400">
                   La clave se guarda solo en {storeKind} y viaja dentro de tus copias de seguridad. El modelo debe admitir <em>function calling</em> para consultar tus datos.
                   {" "}<strong>Dentro de Claude.ai</strong> el navegador bloquea otros orígenes: tu elección se aplica en la app instalada en tu iPhone (o en local con Ollama/LM Studio, donde nada sale de tu red).

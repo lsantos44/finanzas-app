@@ -33,3 +33,25 @@ test("saldo de OpenRouter: se pone una vez y se descuenta con el gasto real", as
   // Y en el título de la sección, para verlo sin abrirla.
   await expect(page.getByText(/activada · 9,93 \$ en OpenRouter/)).toBeVisible();
 });
+
+// Datos inventados. Las tareas automáticas van con un modelo económico, que se puede cambiar.
+test("modelo para tareas automáticas: económico por defecto y se puede cambiar", async ({ page }) => {
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "content-type": "application/json" };
+  await page.route("https://openrouter.ai/api/v1/**", (route) => route.fulfill({ status: route.request().method() === "OPTIONS" ? 204 : 404, headers: cors, body: "{}" }));
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("p")) return; sessionStorage.setItem("p", "1");
+    localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [{ id: 1, date: "2026-11-03T12:00:00.000Z", concept: "X", pattern: "X", amount: -40, category: "Supermercado", confirmed: true }] }));
+    localStorage.setItem("finz:cfg:v1", JSON.stringify({ v: 5, customRules: [], disabledRules: [], assets: [], groups: [], budgets: {}, reducible: [], aiOn: true, ai: { provider: "openai_compat", baseUrl: "https://openrouter.ai/api/v1", model: "caro/asistente", apiKey: "sk-or-prueba" }, aiProfiles: [], aiDetail: false, ruleStats: {}, materialidad: 10, assetMem: {} }));
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ajustes y datos" }).click();
+  await page.getByRole("button", { name: /Inteligencia artificial/ }).click();
+  const sel = page.getByLabel("Modelo para tareas automáticas");
+  await expect(sel).toHaveValue("anthropic/claude-haiku-5.5");
+  await expect(sel.locator("option:checked")).toHaveText(/Claude Haiku 5\.5 \(recomendado\)/);
+  await sel.selectOption("");
+  const guardado = () => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).ai.modeloAuto);
+  await expect.poll(guardado).toBe("");
+  await sel.selectOption("openai/gpt-6-luna");
+  await expect.poll(guardado).toBe("openai/gpt-6-luna");
+});

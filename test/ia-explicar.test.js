@@ -21,6 +21,8 @@ describe("explicar el cierre del día", () => {
     // Ahorro: 3 resultados web y poco razonamiento desde el primer intento.
     expect(cuerpo.plugins).toEqual([{ id: "web", max_results: 3 }]);
     expect(cuerpo.reasoning).toEqual({ effort: "low" });
+    // Tarea automática: con el modelo económico, no con el del asistente («m»).
+    expect(cuerpo.model).toBe("anthropic/claude-haiku-5.5");
     expect(cuerpo.messages[0].content).toMatch(/no hagas preguntas|no las cuestiones/i);
     expect(r.conWeb).toBe(true);
   });

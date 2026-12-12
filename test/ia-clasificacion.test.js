@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { aiCategorizePatterns, aiEjemplos, guardarSugerenciasIA, leerSugerenciasIA, classifyForImport, rebuildRules, DEFAULT_RULES, PRIO } from "../src/core.js";
+import { aiCategorizePatterns, aiEjemplos, guardarSugerenciasIA, leerSugerenciasIA, modeloAutoDe, MODELO_AUTO_DEF, classifyForImport, rebuildRules, DEFAULT_RULES, PRIO } from "../src/core.js";
 import { mk } from "./helpers.js";
 
 const proveedor = { provider: "openai", baseUrl: "https://ia.example/v1", model: "un-modelo", apiKey: "k" };
@@ -113,5 +113,28 @@ describe("sugerencias de la IA guardadas por comercio", () => {
     viejo["COMERCIO UNO"].t = Date.now() - 91 * 864e5;
     ls.setItem("finz:ia-sugerencias:v1", JSON.stringify(viejo));
     expect(leerSugerenciasIA()["COMERCIO UNO"]).toBeUndefined();
+  });
+});
+
+describe("modelo económico para las tareas automáticas", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const or = { provider: "openai_compat", baseUrl: "https://openrouter.ai/api/v1", model: "caro/asistente", apiKey: "k" };
+  it("con OpenRouter, por defecto el recomendado; \"\" = el del asistente; otros proveedores, el suyo", () => {
+    expect(modeloAutoDe(or)).toBe(MODELO_AUTO_DEF);
+    expect(modeloAutoDe({ ...or, modeloAuto: "openai/gpt-6-luna" })).toBe("openai/gpt-6-luna");
+    expect(modeloAutoDe({ ...or, modeloAuto: "" })).toBeNull();
+    expect(modeloAutoDe(proveedor)).toBeNull();
+    expect(modeloAutoDe({ provider: "claude" })).toBeNull();
+    // IA de casa: el que eligió quien te invitó, o ninguno.
+    expect(modeloAutoDe({ provider: "openai_compat", casa: true, model: "caro/asistente", modeloAutoDueno: "barato/x" })).toBe("barato/x");
+    expect(modeloAutoDe({ provider: "openai_compat", casa: true, model: "caro/asistente" })).toBeNull();
+  });
+  it("clasificar va con el modelo económico, no con el del asistente", async () => {
+    const cuerpos = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u, init) => { cuerpos.push(JSON.parse(init.body)); return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ "TIENDA UNO": "Compras" }) } }] }) }; }));
+    await aiCategorizePatterns([{ pattern: "TIENDA UNO", sign: -1, importe: 10 }], false, or);
+    expect(cuerpos[0].model).toBe(MODELO_AUTO_DEF);
+    await aiCategorizePatterns([{ pattern: "TIENDA UNO", sign: -1, importe: 10 }], false, { ...or, modeloAuto: "" });
+    expect(cuerpos[1].model).toBe("caro/asistente");
   });
 });
