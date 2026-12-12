@@ -3355,6 +3355,26 @@ const esOpenRouter = (cfg) => !!cfg && cfg.provider !== "claude" && /(^|\.)openr
 const viaServidor = (cfg) => !!cfg && cfg.provider !== "claude" && (!!cfg.casa || (!!hostDe(cfg.baseUrl) && hostDe(cfg.baseUrl) === hostDe(loadBank().workerUrl)));
 const aiSupportsWeb = (cfg) => !cfg || cfg.provider === "claude" || esOpenRouter(cfg) || viaServidor(cfg);
 const OR_WEB_RESULTADOS = 3;    // resultados por consulta en OpenRouter (cada uno se cobra)
+/* Modelo para las tareas automáticas (clasificar comercios y explicar el cierre del día): uno
+   económico, porque se piden solas y a menudo, y no necesitan el modelo del asistente. Solo con
+   OpenRouter (directo o por tu servidor), donde estos nombres existen. `modeloAuto`: sin poner =
+   el recomendado; "" = el mismo que el asistente. Con la IA de casa, el que eligió quien te invitó
+   (su servidor lo dice). Precios de OpenRouter en diciembre de 2026, en $ por millón de tokens. */
+const MODELO_AUTO_DEF = "anthropic/claude-haiku-5.5";
+const MODELOS_AUTO = [
+  { id: "anthropic/claude-haiku-5.5", l: "Claude Haiku 5.5", precio: "0,10 / 0,50 $" },
+  { id: "openai/gpt-6-luna", l: "GPT-6 Luna", precio: "0,10 / 0,50 $" },
+  { id: "deepseek/deepseek-v4.1-flash", l: "DeepSeek V4.1 Flash", precio: "0,14 / 0,42 $" },
+  { id: "google/gemini-3.1-flash-lite", l: "Gemini 3.1 Flash Lite", precio: "0,25 / 1,50 $" },
+];
+function modeloAutoDe(cfg) {
+  if (!cfg || cfg.provider === "claude") return null;
+  if (cfg.casa) return typeof cfg.modeloAutoDueno === "string" && cfg.modeloAutoDueno ? cfg.modeloAutoDueno : null;
+  if (!(esOpenRouter(cfg) || viaServidor(cfg))) return null;
+  return cfg.modeloAuto === undefined ? MODELO_AUTO_DEF : (String(cfg.modeloAuto || "").trim() || null);
+}
+const cfgAuto = (cfg) => { const m = modeloAutoDe(cfg); return m ? { ...cfg, model: m } : cfg; };
+
 // Tareas automáticas (clasificar, explicar el cierre): con un modelo que «razona», pensar a fondo
 // multiplica lo que se paga (el razonamiento se cobra como texto de salida) sin mejorar una
 // categoría o un resumen de noticias. Solo en OpenRouter (directo o por tu servidor), que lo
@@ -3551,8 +3571,9 @@ function pareceCortada(texto) {
   if ((t.match(/\*\*/g) || []).length % 2) return true;
   return /[\p{L}\d,:;(\-–—]$/u.test(t);
 }
-async function aiExplicarInversiones(aiCfg, { desde, hasta, items }) {
+async function aiExplicarInversiones(aiCfgUsuario, { desde, hasta, items }) {
   if (!items?.length) throw new Error("No hay productos que explicar.");
+  const aiCfg = cfgAuto(aiCfgUsuario);
   const dia = desde === hasta;
   const lista = items.slice(0, 8).map((x) => `- ${x.nombre}${x.ticker ? ` [${x.ticker}]` : ""}${x.isin ? ` (ISIN ${x.isin})` : ""}, ${x.tipo === "accion" ? "acción" : "fondo"}: ${x.pct > 0 ? "+" : ""}${(x.pct * 100).toFixed(1).replace(".", ",")} %${dia && x.fecha && x.fecha !== desde ? ` (valor publicado del ${fechaLargaIA(x.fecha)})` : ""}`).join("\n");
   const cuando = dia ? `Sesión de bolsa del ${fechaLargaIA(desde)} (variación frente al cierre anterior de cada producto).` : `Periodo: del ${fechaLargaIA(desde)} al ${fechaLargaIA(hasta)}.`;
@@ -3689,7 +3710,8 @@ const AI_CAT_HINTS = [
    `ejemplos`: cómo ha clasificado esta persona otros comercios (solo nombre de comercio y
    categoría). Es lo que más ayuda: cada casa usa las categorías a su manera.
    «Otros» es la abstención del modelo: nunca se devuelve como sugerencia, va a `unresolved`. */
-async function aiCategorizePatterns(patterns, useWeb = false, aiCfg = null, ejemplos = []) {
+async function aiCategorizePatterns(patterns, useWeb = false, aiCfgUsuario = null, ejemplos = []) {
+  const aiCfg = cfgAuto(aiCfgUsuario);
   const web = useWeb && aiSupportsWeb(aiCfg);
   const base = [
     "Clasificas conceptos de movimientos bancarios españoles (compras con tarjeta, recibos, adeudos).",
@@ -4021,6 +4043,7 @@ const RASGOS_BACKEND = {
   "ia-modelo-casa": "que quien usa tu IA use el mismo modelo que tú",
   "huella-cuenta": "no duplicar movimientos al reconectar el banco",
   "ia-saldo": "ver tu saldo de OpenRouter aunque la clave esté en tu servidor",
+  "ia-modelo-auto": "que quien usa tu IA use también tu modelo económico para las tareas automáticas",
 };
 
 /* Conciliación: ¿cuadran los movimientos con el saldo que da el banco tras cada uno? Día a día,
@@ -4152,6 +4175,9 @@ export {
   aiLeerCapturas,
   firmaSync,
   aiEjemplos,
+  MODELO_AUTO_DEF,
+  MODELOS_AUTO,
+  modeloAutoDe,
   leerSugerenciasIA,
   guardarSugerenciasIA,
   ACCESO_GUARDADO_KEY,

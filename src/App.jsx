@@ -4,7 +4,7 @@ import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, M
 import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
-import { IA_LIMITE_KEY, esOpenRouter, viaServidor, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
+import { IA_LIMITE_KEY, esOpenRouter, viaServidor, modeloAutoDe, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { FiltersBar } from "./ui/filtros.jsx";
 import { ErrorBoundary } from "./ui/error-boundary.jsx";
@@ -1934,10 +1934,20 @@ function AppMain() {
     bankFetch("/miembros/yo", 15000).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (!vivo || !d || d.rol !== "miembro") return;
       const modelo = typeof d.iaModelo === "string" && d.iaModelo ? d.iaModelo : null;
-      if (ai?.casa) { if (modelo) setAi((c) => (c.casa && (c.model !== modelo || !c.modeloDueno) ? { ...c, model: modelo, modeloDueno: true } : c)); return; }
+      const auto = typeof d.iaModeloAuto === "string" ? d.iaModeloAuto : "";
+      if (ai?.casa) {
+        setAi((c) => {
+          if (!c.casa) return c;
+          const n = { ...c };
+          if (modelo && (c.model !== modelo || !c.modeloDueno)) Object.assign(n, { model: modelo, modeloDueno: true });
+          if ((c.modeloAutoDueno || "") !== auto) n.modeloAutoDueno = auto;
+          return n.model === c.model && n.modeloDueno === c.modeloDueno && n.modeloAutoDueno === c.modeloAutoDueno ? c : n;
+        });
+        return;
+      }
       try { localStorage.setItem("finz:ia-casa-comprobada", "1"); } catch { /* sigue */ }
       const tieneOtra = aiOn && ai?.provider !== "claude" && (ai?.apiKey || "").length > 0;
-      if (d.ia && !tieneOtra) { setAi((c) => ({ ...c, provider: "openai_compat", casa: true, baseUrl: "", apiKey: "", model: modelo || (c.model && c.casa ? c.model : "google/gemini-2.5-flash"), modeloDueno: !!modelo })); setAiOn(true); }
+      if (d.ia && !tieneOtra) { setAi((c) => ({ ...c, provider: "openai_compat", casa: true, baseUrl: "", apiKey: "", model: modelo || (c.model && c.casa ? c.model : "google/gemini-2.5-flash"), modeloDueno: !!modelo, modeloAutoDueno: auto })); setAiOn(true); }
     }).catch(() => {});
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1978,16 +1988,18 @@ function AppMain() {
   useEffect(() => {
     if (!booted || leerLlave() || !bankBase() || !aiOn || !ai?.model || ai.casa) return;
     if (!(esOpenRouter(ai) || viaServidor(ai))) return;
-    const clave = bankBase() + "|" + ai.model;
+    // También el modelo económico de las tareas automáticas ("" = el mismo que el asistente).
+    const auto = modeloAutoDe(ai) || "";
+    const clave = bankBase() + "|" + ai.model + "|" + auto;
     try { if (localStorage.getItem("finz:ia-modelo-casa") === clave) return; } catch { return; }
     const t = setTimeout(() => {
-      fetch(bankBase() + "/miembros/ia-modelo", { method: "PUT", headers: { ...bankHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ modelo: ai.model.trim() }) })
+      fetch(bankBase() + "/miembros/ia-modelo", { method: "PUT", headers: { ...bankHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ modelo: ai.model.trim(), modeloAuto: auto }) })
         .then((r) => { if (r.ok) { try { localStorage.setItem("finz:ia-modelo-casa", clave); } catch { /* se repetirá */ } } })
         .catch(() => {});
     }, 3000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [booted, aiOn, ai?.model, ai?.baseUrl, ai?.provider, ai?.casa, bankCfg.token]);
+  }, [booted, aiOn, ai?.model, ai?.modeloAuto, ai?.baseUrl, ai?.provider, ai?.casa, bankCfg.token]);
 
   /* Categoría nueva «Cuidado personal» (una vez por dispositivo): lo que sus reglas reconocen y
      estaba en «Otros» o sin revisar pasa solo; lo que tenías en otra categoría se propone, porque

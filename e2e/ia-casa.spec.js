@@ -146,7 +146,8 @@ test("el dueño le dice a su servidor qué modelo usa", async ({ page }) => {
   }, [WORKER, mov]);
   await page.goto("/");
   await expect.poll(() => puts.length, { timeout: 10000 }).toBe(1);
-  expect(puts[0]).toEqual({ modelo: "proveedor/modelo-del-dueno" });
+  // Y también su modelo económico para las tareas automáticas, para que casa use el mismo.
+  expect(puts[0]).toEqual({ modelo: "proveedor/modelo-del-dueno", modeloAuto: "anthropic/claude-haiku-5.5" });
 });
 
 test("con la IA a través de su servidor, el dueño ve su saldo de OpenRouter", async ({ page }) => {
