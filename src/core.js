@@ -3352,7 +3352,18 @@ const aiProviderLabel = (cfg) =>
 const hostDe = (u) => { const t = String(u || "").trim(); try { return new URL(/^[a-z]+:\/\//i.test(t) ? t : "https://" + t).host; } catch { return ""; } };
 const esOpenRouter = (cfg) => !!cfg && cfg.provider !== "claude" && /(^|\.)openrouter\.ai$/i.test(hostDe(cfg.baseUrl));
 // También a través de tu servidor (o la IA de casa): reenvía a OpenRouter tal cual.
-const viaServidor = (cfg) => !!cfg && cfg.provider !== "claude" && (!!cfg.casa || (!!hostDe(cfg.baseUrl) && hostDe(cfg.baseUrl) === hostDe(loadBank().workerUrl)));
+// Tu servidor también puede tener otra dirección (su «…workers.dev» y tu dominio): la app la
+// aprende al comprobar que las dos responden lo mismo en /version (ver openaiRequest).
+const IA_ALIAS_KEY = "finz:ia-servidor-alias";
+const aliasServidor = () => { try { return window.localStorage?.getItem(IA_ALIAS_KEY) || ""; } catch { return ""; } };
+const viaServidor = (cfg) => !!cfg && cfg.provider !== "claude" && (!!cfg.casa || (!!hostDe(cfg.baseUrl) && (hostDe(cfg.baseUrl) === hostDe(loadBank().workerUrl) || hostDe(cfg.baseUrl) === aliasServidor())));
+// ¿Son la misma instalación de tu servidor? Mismo /version (versión y rasgos), y que sea uno de los
+// nuestros (con IA compartida). Solo entonces se le manda la contraseña del servidor.
+async function mismoServidor(a, b) {
+  const ver = async (u) => { try { const r = await fetch(String(u).replace(/\/+$/, "").replace(/\/v1$/, "") + "/version"); return r.ok ? await r.json() : null; } catch { return null; } };
+  const [x, y] = await Promise.all([ver(a), ver(b)]);
+  return !!(x && y && Array.isArray(x.rasgos) && x.rasgos.includes("ia-compartida") && x.version === y.version && JSON.stringify(x.rasgos) === JSON.stringify(y.rasgos));
+}
 const aiSupportsWeb = (cfg) => !cfg || cfg.provider === "claude" || esOpenRouter(cfg) || viaServidor(cfg);
 const OR_WEB_RESULTADOS = 3;    // resultados por consulta en OpenRouter (cada uno se cobra)
 /* Modelo para las tareas automáticas (clasificar comercios y explicar el cierre del día): uno
@@ -3448,11 +3459,26 @@ async function openaiRequest(cfg, body) {
   if (/api\.anthropic\.com/i.test(base)) headers["anthropic-dangerous-direct-browser-access"] = "true";
   // OpenRouter dice lo que cuesta cada respuesta si se le pide (a través de tu servidor ya va pedido).
   const conCoste = esOpenRouter(cfg) ? { usage: { ...(body.usage || {}), include: true } } : {};
-  const res = await fetch(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify({ model: cfg.model || "", ...body, ...conCoste }) });
+  const pedir = () => fetch(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify({ model: cfg.model || "", ...body, ...conCoste }) });
+  let res = await pedir();
+  let porServidor = !!(casa || servidor);
+  // 401 sin detalle (así responde tu servidor, no OpenRouter) con una clave copiada a mano: si esa
+  // dirección resulta ser tu servidor con otro nombre, se reintenta con su contraseña actual y se
+  // recuerda para la próxima vez.
+  if (res.status === 401 && !porServidor) {
+    const b = loadBank();
+    let detalle = ""; try { detalle = (await res.clone().json())?.error?.message || ""; } catch { /* sin detalle */ }
+    if (!detalle && b.token && b.workerUrl && b.token !== cfg.apiKey && await mismoServidor(base, b.workerUrl)) {
+      try { window.localStorage?.setItem(IA_ALIAS_KEY, hostDe(base)); } catch { /* se volverá a comprobar */ }
+      headers.Authorization = `Bearer ${b.token}`;
+      porServidor = true;
+      res = await pedir();
+    }
+  }
   if (!res.ok) {
     let extra = ""; try { extra = (await res.json())?.error?.message || ""; } catch { /* sin detalle */ }
-    if (res.status === 401 && !extra && (casa || servidor)) throw new Error("Error 401: tu servidor no reconoce la contraseña. Revísala en Ajustes → Servidor (si el banco sincroniza bien, vuelve a intentarlo en una hora: el servidor frena una conexión con muchos intentos fallidos).");
-    throw new Error(`Error ${res.status} del proveedor de IA${extra ? ": " + extra.slice(0, 160) : ""}`);
+    if (res.status === 401 && !extra && porServidor) throw new Error("Error 401: tu servidor no reconoce la contraseña. Revísala en Ajustes → Servidor (si el banco sincroniza bien, vuelve a intentarlo en una hora: el servidor frena una conexión con muchos intentos fallidos).");
+    throw new Error(`Error ${res.status} del proveedor de IA (${hostDe(base) || base})${extra ? ": " + extra.slice(0, 160) : ""}`);
   }
   const data = await res.json();
   const coste = data?.usage?.cost;
