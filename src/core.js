@@ -3438,7 +3438,10 @@ async function openaiRequest(cfg, body) {
   const base = ((casa ? casa.workerUrl : cfg.baseUrl) || "").replace(/\/+$/, "");
   if (!base) throw new Error("Falta la URL del proveedor: configúrala en Ajustes → Inteligencia artificial");
   const headers = { "Content-Type": "application/json" };
-  const clave = casa ? casa.token : cfg.apiKey;
+  // A través de tu servidor, su contraseña de ahora (la del banco), no la copiada en el campo de la
+  // clave al configurarlo: si cambiabas la contraseña del servidor, la IA daba 401 y el resto no.
+  const servidor = !casa && viaServidor(cfg) ? loadBank() : null;
+  const clave = casa ? casa.token : servidor?.token || cfg.apiKey;
   if (clave) headers.Authorization = `Bearer ${clave}`;
   // Anthropic bloquea las llamadas directas desde el navegador salvo con esta cabecera
   // explícita (endpoint compatible OpenAI). Así se puede usar una clave sk-ant- propia.
@@ -3448,6 +3451,7 @@ async function openaiRequest(cfg, body) {
   const res = await fetch(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify({ model: cfg.model || "", ...body, ...conCoste }) });
   if (!res.ok) {
     let extra = ""; try { extra = (await res.json())?.error?.message || ""; } catch { /* sin detalle */ }
+    if (res.status === 401 && !extra && (casa || servidor)) throw new Error("Error 401: tu servidor no reconoce la contraseña. Revísala en Ajustes → Servidor (si el banco sincroniza bien, vuelve a intentarlo en una hora: el servidor frena una conexión con muchos intentos fallidos).");
     throw new Error(`Error ${res.status} del proveedor de IA${extra ? ": " + extra.slice(0, 160) : ""}`);
   }
   const data = await res.json();
