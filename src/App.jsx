@@ -932,13 +932,17 @@ function AppMain() {
   }, [settingsOpen, bankCfg.workerUrl]);
   // Versión del backend: cada persona tiene el suyo y no se actualiza solo. Si le faltan
   // capacidades que esta app usa, se avisa en Ajustes con qué gana al actualizarlo.
-  const [backendInfo, setBackendInfo] = useState(null); // null | { version, rasgos } | { viejo: true }
+  // Se guarda lo último que dijo el servidor: mientras llega la respuesta, o si una vez no contesta,
+  // no se toma por un servidor viejo (antes salía «Tu servidor aún no sabe traer precios» sin motivo).
+  const [backendInfo, setBackendInfo] = useState(() => { try { const g = JSON.parse(localStorage.getItem("finz:backend-info") || "null"); return g && g.url === loadBank().workerUrl && Array.isArray(g.info?.rasgos) ? g.info : null; } catch { return null; } }); // null | { version, rasgos } | { viejo: true }
   // Acceso al servidor para la pestaña Inversiones (precios): mismo token que la sincronización.
   const servidorInv = useMemo(() => {
     const leerJson = async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "el servidor devolvió " + r.status); return d; };
     return {
       listo: !!bankCfg.workerUrl,
       rasgo: !!backendInfo?.rasgos?.includes("inversiones"),
+      conocido: !!backendInfo, // hasta saberlo, no se avisa de nada
+
       rasgos: backendInfo?.rasgos || [],
       get: async (path) => leerJson(await bankFetch(path, 40000)),
       post: async (path, body) => leerJson(await fetch(bankBase() + path, { method: "POST", headers: { ...bankHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body) })),
@@ -947,9 +951,18 @@ function AppMain() {
   }, [bankCfg.workerUrl, backendInfo]);
   useEffect(() => {
     if (!(settingsOpen || tab === "inversiones") || !bankBase()) return;
-    fetch(bankBase() + "/version").then((r) => (r.ok ? r.json() : null))
-      .then((d) => setBackendInfo(d && Array.isArray(d.rasgos) ? d : { viejo: true }))
-      .catch(() => setBackendInfo(null));
+    // Viejo solo si lo dice él: sin /version (404) o sin rasgos. Un fallo pasajero (sin red, un 5xx)
+    // deja lo que se sabía.
+    const url = bankCfg.workerUrl;
+    fetch(bankBase() + "/version").then(async (r) => {
+      if (r.status === 404) return setBackendInfo({ viejo: true });
+      if (!r.ok) return;
+      const d = await r.json().catch(() => null);
+      if (d && Array.isArray(d.rasgos)) {
+        setBackendInfo(d);
+        try { localStorage.setItem("finz:backend-info", JSON.stringify({ url, info: { version: d.version, rasgos: d.rasgos } })); } catch { /* sin espacio */ }
+      } else setBackendInfo({ viejo: true });
+    }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsOpen, tab === "inversiones", bankCfg.workerUrl]);
   // Diagnóstico para pedir ayuda: estado de la app SIN datos personales (ni importes, ni

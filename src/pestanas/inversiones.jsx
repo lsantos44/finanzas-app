@@ -697,7 +697,7 @@ export function InversionesTab({ inversiones, setInversiones, movs, servidor, ai
   return (
     <div className="space-y-4">
       {!servidor.listo && !esEjemplo(inv) && <Card className="p-4 text-sm text-slate-600">Para que los precios se actualicen solos necesitas tu servidor conectado (Ajustes → Tus datos y sincronización). Puedes importar igual: hasta entonces verás el valor de tu última operación.</Card>}
-      {servidor.listo && !servidor.rasgo && <Card className="p-4 text-sm text-slate-600">Tu servidor aún no sabe traer precios: se actualiza solo en unos minutos si lo publicas desde GitHub. Mientras, puedes ir añadiendo tus posiciones.</Card>}
+      {servidor.listo && servidor.conocido && !servidor.rasgo && <Card className="p-4 text-sm text-slate-600">Tu servidor aún no sabe traer precios: actualízalo (Ajustes te dice cómo). Mientras, puedes ir añadiendo tus posiciones.</Card>}
       {aviso && <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800"><AlertTriangle size={16} className="mt-0.5 shrink-0" />{aviso}</div>}
       {nota && <div role="status" className="flex items-start justify-between gap-2 rounded-xl border p-3 text-sm" style={{ borderColor: C.line, background: C.surface }}><span>{nota}</span><button type="button" className="text-xs underline" onClick={() => setNota(null)}>Cerrar</button></div>}
 
