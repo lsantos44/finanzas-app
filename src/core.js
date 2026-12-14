@@ -938,7 +938,7 @@ const ACCESS_KEY = "acceso";
 // consiga tu correo (o el enlace) sin la clave no tiene nada. PBKDF2 con 600.000 iteraciones hace
 // que probar claves a ciegas sea lentísimo; aun así, cuanto más larga, mejor.
 const ACCESS_ITER = 600000;
-const ACCESS_MIN = 8;
+const ACCESS_MIN = 12; // cada carácter más multiplica el tiempo de probar claves si alguien consigue el enlace
 const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64u = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
 async function claveEnlace(pass, salt) {
