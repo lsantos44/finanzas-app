@@ -151,7 +151,7 @@ export function AccesosAjustes({ workerUrl, token }) {
           <li key={a.id} className="flex items-center gap-2 px-3 py-2 text-sm">
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{a.nombre}{a.actual && <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">este dispositivo</span>}</p>
-              <p className="truncate text-xs text-slate-500">{a.tipo === "dispositivo" ? "Dispositivo" : "Con la contraseña"} · {lugarDe(a)} · último uso {fmtCuando(a.ultimo)}</p>
+              <p className="text-xs text-slate-500">{a.tipo === "dispositivo" ? "Dispositivo" : "Con la contraseña"} · {lugarDe(a)} · último uso {fmtCuando(a.ultimo)}</p>
             </div>
             <button type="button" onClick={() => retirar(a)} aria-label={(a.tipo === "dispositivo" ? "Retirar " : "Quitar de la lista ") + a.nombre}
               className="shrink-0 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
