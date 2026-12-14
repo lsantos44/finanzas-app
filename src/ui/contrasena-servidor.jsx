@@ -3,6 +3,7 @@ import { Btn, Modal } from "./comunes.jsx";
 import { CompartirAcceso } from "./portada.jsx";
 import { Check, Copy, KeyRound, RefreshCw, ShieldAlert } from "lucide-react";
 import { useState } from "react";
+import { useCredencialCompleta } from "../dispositivo.js";
 
 /* La contraseña de tu servidor (PROXY_TOKEN) es la llave de todo: tus datos, tus bancos y tu IA.
    Aquí se ve si es fuerte y se cambia por una aleatoria sin perder nada: el servidor traslada tus
@@ -24,10 +25,13 @@ function Copiar({ texto, etiqueta }) {
   );
 }
 
-export function ContrasenaServidor({ workerUrl, token, rasgos, onGuardar }) {
+export function ContrasenaServidor({ workerUrl, token: credencial, rasgos, onGuardar }) {
   const [abierto, setAbierto] = useState(false);
+  // Este dispositivo usa su propia llave: la contraseña se pide descifrada a tu servidor.
+  const { valor: token, error, cargando } = useCredencialCompleta(workerUrl, credencial);
   const f = fuerza(token);
-  if (!workerUrl || !token) return null;
+  if (!workerUrl || !credencial || cargando) return null;
+  if (error) return <p role="alert" className="text-xs" style={{ color: C.warn }}>{error}</p>;
   return (
     <div className="rounded-xl border p-2.5" style={{ borderColor: f.fuerte ? C.line : C.warn, background: f.fuerte ? undefined : C.warnSoft }}>
       <div className="flex items-center gap-2 text-xs">

@@ -956,6 +956,27 @@ async function abrirAcceso(cif, pass) {
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64u(cif.i) }, await claveEnlace(pass, unb64u(cif.s)), unb64u(cif.c));
   return new TextDecoder().decode(plain);
 }
+// Copia de seguridad cifrada: el mismo PBKDF2 (600.000 iteraciones) + AES-GCM que el enlace de
+// acceso. El archivo puede acabar en Descargas, en la nube o en un correo: sin la clave no dice
+// nada (ni cuántos movimientos tiene). Base64 por trozos: una copia pesa megas y el «spread» de
+// b64u reventaría la pila.
+const b64Grande = (bytes) => {
+  const u = new Uint8Array(bytes); let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const deB64Grande = (t) => { const s = atob(t); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+async function cifrarCopia(texto, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await claveEnlace(pass, salt), new TextEncoder().encode(texto));
+  return { app: "finanzas-personales", cifrado: { v: 1, s: b64u(salt), i: b64u(iv), c: b64Grande(c) } };
+}
+const esCopiaCifrada = (p) => !!(p && p.cifrado && p.cifrado.v === 1 && p.cifrado.s && p.cifrado.i && p.cifrado.c);
+// Devuelve el JSON de la copia, o lanza si la clave no es la buena.
+async function descifrarCopia(cif, pass) {
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64u(cif.i) }, await claveEnlace(pass, unb64u(cif.s)), deB64Grande(cif.c));
+  return new TextDecoder().decode(plain);
+}
 // Acepta el enlace entero o solo su fragmento. Devuelve { u, t } (enlace antiguo, sin cifrar),
 // { u, cif } (cifrado: falta la clave) o null.
 const parseAccessLink = (text) => {
@@ -4313,6 +4334,9 @@ export {
   _sortedCache,
   _srgbToLin,
   abrirAcceso,
+  cifrarCopia,
+  descifrarCopia,
+  esCopiaCifrada,
   accesoGuardado,
   aiCategorizePatterns,
   aiChatWithTools,

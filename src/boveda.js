@@ -273,9 +273,7 @@ export function vigilarSinBloqueo() {
     const canal = new BroadcastChannel("finz-boveda");
     canal.onmessage = (ev) => {
       if (!ev.data?.abierta || estado) return;
-      // Lo que esta pestaña intente guardar ya no va a ningún sitio (la otra manda).
-      const inerte = { getItem: () => null, setItem() {}, removeItem() {}, clear() {}, key: () => null, length: 0 };
-      try { Object.defineProperty(window, "localStorage", { configurable: true, enumerable: true, get: () => inerte }); } catch { /* sigue */ }
+      inutilizarAlmacen(); // lo que esta pestaña intente guardar ya no va a ningún sitio (la otra manda)
       aviso("Se ha activado el bloqueo de Mis Finanzas en otra pestaña o ventana. Recarga esta para seguir.", "Recargar", () => window.location.reload());
     };
   } catch { /* sin BroadcastChannel */ }
@@ -337,8 +335,20 @@ export const bloquearYa = () => volcar().then(() => window.location.reload());
 /* Sin la passkey no hay forma de leer los datos de aquí: se borran y se vuelve a entrar con el
    enlace de acceso (trae la copia del servidor). */
 export function borrarEsteDispositivo() {
-  const cfg = leerConfig();
-  try { real.clear(); } catch { /* sigue */ }
-  if (cfg) olvidarPasskey(unb64u(cfg.cred));
+  borrarDatosLocales();
   window.location.reload();
+}
+// Todo lo de la app en este navegador, con bloqueo o sin él (también si te retiran el dispositivo).
+export function borrarDatosLocales() {
+  if (estado) estado.cedida = true;
+  const cfg = leerConfig();
+  try { (real || window.localStorage).clear(); } catch { /* sigue */ }
+  if (cfg) olvidarPasskey(unb64u(cfg.cred));
+  // Hasta recargar, lo que la app intente guardar (al cerrarse, por ejemplo) no va a ningún sitio:
+  // si no, volvería a escribir los datos que se acaban de borrar.
+  inutilizarAlmacen();
+}
+function inutilizarAlmacen() {
+  const inerte = { getItem: () => null, setItem() {}, removeItem() {}, clear() {}, key: () => null, length: 0 };
+  try { Object.defineProperty(window, "localStorage", { configurable: true, enumerable: true, get: () => inerte }); } catch { /* sigue */ }
 }

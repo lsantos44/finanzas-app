@@ -17,3 +17,16 @@ describe("enlace de acceso cifrado", () => {
     expect(parseAccessLink("#acceso=" + bad)).toBeNull();
   });
 });
+
+describe("copia de seguridad cifrada", () => {
+  it("ida y vuelta con una copia de varios megas; otra clave no la abre", async () => {
+    const { cifrarCopia, descifrarCopia, esCopiaCifrada } = await import("../src/core.js");
+    const grande = JSON.stringify({ movs: Array.from({ length: 40000 }, (_, i) => ({ id: i, concept: "COMPRA EJEMPLO " + i, amount: -i / 100 })) });
+    const archivo = await cifrarCopia(grande, "una clave larga de prueba");
+    expect(esCopiaCifrada(archivo)).toBe(true);
+    expect(JSON.stringify(archivo)).not.toContain("EJEMPLO");
+    expect(await descifrarCopia(archivo.cifrado, "una clave larga de prueba")).toBe(grande);
+    await expect(descifrarCopia(archivo.cifrado, "otra clave larga de prueba")).rejects.toThrow();
+    expect(esCopiaCifrada({ movs: [], cfg: {} })).toBe(false);
+  }, 30000);
+});
