@@ -3,10 +3,12 @@ import { useState, useMemo, useRef, useEffect, useCallback, lazy, Suspense } fro
 import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, Moon } from "lucide-react";
 import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
 import { OfertaBloqueo, tocaProponerBloqueo } from "./ui/bloqueo.jsx";
+import { AbrirCopia, ExportarCopia } from "./ui/copia.jsx";
+import { AvisoAccesos, AvisoCaducado, fueRetirado, useAccesos, useLlaveDispositivo } from "./ui/accesos.jsx";
 import { bloqueoDisponible } from "./boveda.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
-import { IA_LIMITE_KEY, esOpenRouter, viaServidor, modeloAutoDe, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
+import { IA_LIMITE_KEY, esOpenRouter, viaServidor, modeloAutoDe, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, cifrarCopia, esCopiaCifrada, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { FiltersBar } from "./ui/filtros.jsx";
 import { ErrorBoundary } from "./ui/error-boundary.jsx";
@@ -413,26 +415,28 @@ function AppMain() {
     setFilters((f) => ({ ...f, periodType: "all", month: "", from: "", to: "", cats: new Set(), assetsSel: new Set(), groupsSel: new Set() }));
   }, []);
 
-  const exportJSON = useCallback(() => {
+  // Exportar abre una ventana que pide la clave: la copia sale cifrada salvo que digas lo contrario.
+  const [exportarOpen, setExportarOpen] = useState(false);
+  const exportJSON = useCallback(() => setExportarOpen(true), []);
+  const descargarCopia = useCallback(async (clave) => {
+    const cfg = JSON.parse(serializeCfg({ rules, assets, groups, budgets, reducible, aiOn, ai, aiProfiles, aiDetail, ruleStats, materialidad, assetMem, inversiones }));
+    // Privacidad: la clave de API NO viaja en la copia exportada (podrías compartir el
+    // archivo). Se queda solo en este navegador; al reimportar la vuelves a poner.
+    if (cfg.ai) cfg.ai = { ...cfg.ai, apiKey: "" };
+    if (Array.isArray(cfg.aiProfiles)) cfg.aiProfiles = cfg.aiProfiles.map((p) => ({ ...p, apiKey: "" }));
+    const payload = {
+      app: "finanzas-personales", version: 3, exportado: new Date().toISOString(),
+      cfg,
+      movs: JSON.parse(serializeMovs(movs)),
+    };
+    const texto = JSON.stringify(payload);
+    const blob = new Blob([clave ? JSON.stringify(await cifrarCopia(texto, clave)) : texto], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `finanzas-copia-${new Date().toISOString().slice(0, 10)}${clave ? "-cifrada" : ""}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
     try { localStorage.setItem("finz:ultima-copia", String(Date.now())); } catch { /* noop */ }
-    try {
-      const cfg = JSON.parse(serializeCfg({ rules, assets, groups, budgets, reducible, aiOn, ai, aiProfiles, aiDetail, ruleStats, materialidad, assetMem, inversiones }));
-      // Privacidad: la clave de API NO viaja en la copia exportada (podrías compartir el
-      // archivo). Se queda solo en este navegador; al reimportar la vuelves a poner.
-      if (cfg.ai) cfg.ai = { ...cfg.ai, apiKey: "" };
-      if (Array.isArray(cfg.aiProfiles)) cfg.aiProfiles = cfg.aiProfiles.map((p) => ({ ...p, apiKey: "" }));
-      const payload = {
-        app: "finanzas-personales", version: 3, exportado: new Date().toISOString(),
-        cfg,
-        movs: JSON.parse(serializeMovs(movs)),
-      };
-      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = `finanzas-copia-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 3000);
-    } catch (e) { setError("No se pudo exportar la copia: " + e.message); }
   }, [rules, assets, groups, budgets, reducible, aiOn, ai, aiProfiles, aiDetail, movs, ruleStats, materialidad, assetMem, inversiones]);
 
   const applyBackupPayload = useCallback((p, { deArchivo = false } = {}) => {
@@ -455,10 +459,17 @@ function AppMain() {
     return ms.length;
   }, []);
 
+  const [abrirCopia, setAbrirCopia] = useState(null); // { cifrado, resolve } mientras se pide la clave
   const importJSON = useCallback(async (file) => {
     try {
       const text = await file.text();
-      const p = JSON.parse(text);
+      let p = JSON.parse(text);
+      if (esCopiaCifrada(p)) {
+        const plano = await new Promise((resolve) => setAbrirCopia({ cifrado: p.cifrado, resolve }));
+        setAbrirCopia(null);
+        if (plano == null) return { ok: false, text: "Importación cancelada." };
+        p = JSON.parse(plano);
+      }
       if (!p || !p.movs || !p.cfg) return { ok: false, text: "El archivo no parece una copia de esta aplicación." };
       const n = applyBackupPayload(p, { deArchivo: true });
       return { ok: true, text: `Copia restaurada: ${nfNum.format(n)} movimientos.` };
@@ -860,6 +871,16 @@ function AppMain() {
   // Bloqueo con Face ID / huella, activado por defecto: se propone una vez a quien tiene copia en
   // su servidor (si pierde la passkey, sus datos vuelven de allí). Crear la passkey exige un toque,
   // así que no puede ponerse solo.
+  // Llave propia de este dispositivo y aviso de accesos nuevos a tu servidor (ver ui/accesos.jsx).
+  useLlaveDispositivo({ activo: booted, workerUrl: bankCfg.workerUrl, token: bankCfg.token, onLlave: (vieja, nueva) => {
+    setBankCfg(loadBank());
+    // Si la contraseña estaba copiada como clave de la IA (IA a través de tu servidor), se cambia
+    // por la llave: así no queda la contraseña en claro en ningún otro sitio.
+    setAi((c) => (c.apiKey === vieja ? { ...c, apiKey: nueva } : c));
+    setAiProfiles((ps) => (ps.some((x) => x.apiKey === vieja) ? ps.map((x) => (x.apiKey === vieja ? { ...x, apiKey: nueva } : x)) : ps));
+  } });
+  const accesos = useAccesos({ activo: booted, workerUrl: bankCfg.workerUrl, token: bankCfg.token });
+  useEffect(() => { if (fueRetirado()) setError("Este dispositivo se retiró desde otro y se ha borrado lo que tenía de la app. Tus datos siguen en tu servidor: para volver, entra con tu enlace de acceso."); }, []);
   const [ofertaBloqueo, setOfertaBloqueo] = useState(false);
   const conServidor = !!(bankCfg.workerUrl && bankCfg.token && syncCfg.version);
   const hayMovs = movs.length > 0;
@@ -2759,6 +2780,8 @@ function AppMain() {
               <div><strong>Sin conexión con tu servidor.</strong> Estás viendo los datos de este dispositivo; lo que cambies se guarda aquí y se subirá solo cuando vuelva la conexión. Puede ser tu cobertura o un bloqueo temporal de las operadoras a Cloudflare (pasa en jornada de fútbol).</div>
             </div>
           )}
+          <AvisoAccesos nuevos={accesos.nuevos} onSoyYo={accesos.visto} onRevisar={() => setSettingsOpen("sync")} />
+          {accesos.caducado && <AvisoCaducado onEntrar={() => setEntrarOpen({ inicial: { u: bankCfg.workerUrl } })} />}
           {error && (
             <div className="mb-4 flex items-start justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
               <div className="flex items-start gap-2"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><div>{error}</div></div>
@@ -2980,6 +3003,8 @@ function AppMain() {
             onLoadAccounts: bankLoadAccounts, onPickAccount: bankPickAccount, onSyncOne: bankSyncOne, onSyncAll: bankSyncAll, onRemove: bankRemoveConnection }} />
         </Suspense>
       )}
+      {exportarOpen && <ExportarCopia onExportar={descargarCopia} onClose={() => setExportarOpen(false)} />}
+      {abrirCopia && <AbrirCopia cifrado={abrirCopia.cifrado} onListo={abrirCopia.resolve} />}
       {pendingOpen && (
         <PendientesPanel movsPend={movsPend} amb={ambPend} assets={assets} setAssets={setAssets} applyPending={applyPending}
           aiOn={aiOn} ai={ai} autoRanRef={aiAutoRanRef} aiEjemplos={() => aiEjemplos(movs)} onClose={() => setPendingOpen(false)}

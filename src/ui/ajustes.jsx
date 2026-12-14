@@ -4,6 +4,7 @@ import { AccesoOtroNavegador, PrimerosPasos } from "./portada.jsx";
 import { PersonasDeCasa } from "./casa.jsx";
 import { ContrasenaServidor } from "./contrasena-servidor.jsx";
 import { BloqueoAjustes } from "./bloqueo.jsx";
+import { AccesosAjustes } from "./accesos.jsx";
 import { juntarCredencial, leerLlave } from "../cifrado.js";
 import { bankFetch } from "../servidor.js";
 import { AlertTriangle, CalendarDays, Check, Download, FileText, GitBranch, History, RefreshCw, Trash2, Upload, X } from "lucide-react";
@@ -173,6 +174,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
           )}
         </section>
         <BloqueoAjustes conServidor={!!(bank?.workerUrl && bank?.token && sync?.version)} />
+        {bank?.workerUrl && bank?.token && <AccesosAjustes workerUrl={bank.workerUrl} token={bank.token} />}
         {sync && (
         <section>
           <h3 className="text-sm font-semibold">Sincronizar con tu servidor</h3>

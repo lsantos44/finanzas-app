@@ -1,4 +1,5 @@
 import { AvisoInstalar } from "./puesta-en-marcha.jsx";
+import { useCredencialCompleta } from "../dispositivo.js";
 import { parseInvitacion } from "../enlaces.js";
 import { ACCESS_MIN, C, DEPLOY_URL, GUIA_URL, IMPORT_CURRENCIES, abrirAcceso, accesoGuardado, fmtCuando, fmtDate, fmtE, leerAccesoGuardado, makeAccessLink, marcarAccesoGuardado, nfNum, parseAccessLink, recordarAcceso, tnum } from "../core.js";
 import { Btn, Card, Modal, Spinner } from "./comunes.jsx";
@@ -75,7 +76,9 @@ function PrimerosPasos({ tieneDatos, tieneSync, tieneBanco, tieneIA, onIr }) {
   );
 }
 
-function CompartirAcceso({ workerUrl, token, compacto }) {
+function CompartirAcceso({ workerUrl, token: credencial, compacto }) {
+  // Con la llave de este dispositivo, la contraseña se pide descifrada a tu servidor.
+  const { valor: token, error: errorClave, cargando } = useCredencialCompleta(workerUrl, credencial);
   const [msg, setMsg] = useState(null);
   const [pass, setPass] = useState("");
   const [link, setLink] = useState("");
@@ -90,7 +93,10 @@ function CompartirAcceso({ workerUrl, token, compacto }) {
     const t = setTimeout(() => makeAccessLink(workerUrl, token, pass).then((l) => { if (vivo) setLink(l); }).finally(() => { if (vivo) setPreparando(false); }), 400);
     return () => { vivo = false; clearTimeout(t); };
   }, [workerUrl, token, pass]);
-  if (!workerUrl || !token) return null;
+  if (!workerUrl || !credencial) return null;
+  if (cargando) return <p className="text-xs text-slate-400">Preparando tu acceso…</p>;
+  if (errorClave) return <p role="alert" className="text-xs" style={{ color: C.warn }}>{errorClave}</p>;
+  if (!token) return null;
   const asunto = "Mi acceso a Mis Finanzas";
   const cuerpo = `Abre este enlace en cualquier móvil u ordenador para entrar con tus datos. Te pedirá la clave que elegiste (no va en este correo):\n\n${link}`;
   const copiar = async () => { try { await navigator.clipboard.writeText(link); marcarAccesoGuardado(); setMsg("Enlace copiado. Guárdalo en tus notas o mándatelo."); } catch { setMsg("No se pudo copiar."); } };

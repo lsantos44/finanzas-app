@@ -35,6 +35,9 @@ test("puesta en marcha: progreso que avanza solo y se celebra", async ({ page })
   // Hacer una copia completa ese paso, y se celebra.
   const descarga = page.waitForEvent("download");
   await page.getByRole("button", { name: "Hacer una copia" }).click();
+  await page.getByLabel(/Clave de la copia/).fill("una frase de prueba larga");
+  await page.getByLabel("Repítela").fill("una frase de prueba larga");
+  await page.getByRole("button", { name: "Exportar cifrada" }).click();
   await descarga;
   await expect(page.getByText(/¡Hecho! Pon tus datos a salvo/)).toBeVisible();
   // «Activarla» lleva directo a la IA en Ajustes.
