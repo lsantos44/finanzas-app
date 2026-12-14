@@ -3,6 +3,7 @@ import { Btn, Grupo, Modal, Seg } from "./comunes.jsx";
 import { AccesoOtroNavegador, PrimerosPasos } from "./portada.jsx";
 import { PersonasDeCasa } from "./casa.jsx";
 import { ContrasenaServidor } from "./contrasena-servidor.jsx";
+import { BloqueoAjustes } from "./bloqueo.jsx";
 import { juntarCredencial, leerLlave } from "../cifrado.js";
 import { bankFetch } from "../servidor.js";
 import { AlertTriangle, CalendarDays, Check, Download, FileText, GitBranch, History, RefreshCw, Trash2, Upload, X } from "lucide-react";
@@ -171,6 +172,7 @@ function SettingsModal({ onClose, storeKind, saveState, theme, setTheme, upcomin
             </p>
           )}
         </section>
+        <BloqueoAjustes conServidor={!!(bank?.workerUrl && bank?.token && sync?.version)} />
         {sync && (
         <section>
           <h3 className="text-sm font-semibold">Sincronizar con tu servidor</h3>

@@ -91,6 +91,8 @@ test("gasto de IA: se suma, se compara con el presupuesto anual y la IA se para 
     localStorage.setItem("finz:movs:v1", JSON.stringify({ v: 1, movs: [m] }));
   }, mov);
   await page.goto("/");
+  // La app se carga después de la página (por si está bloqueada): se espera a que esté montada.
+  await page.getByRole("button", { name: "Ajustes y datos" }).waitFor();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("finz-ia-gasto", { detail: 2.2 })));
   await page.getByRole("button", { name: "Ajustes y datos" }).click();
   await page.getByRole("button", { name: /Inteligencia artificial/ }).click();

@@ -2,6 +2,8 @@ import { useState, useMemo, useRef, useEffect, useCallback, lazy, Suspense } fro
 
 import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, Moon } from "lucide-react";
 import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
+import { OfertaBloqueo, tocaProponerBloqueo } from "./ui/bloqueo.jsx";
+import { bloqueoDisponible } from "./boveda.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
 import { IA_LIMITE_KEY, esOpenRouter, viaServidor, modeloAutoDe, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
@@ -855,6 +857,23 @@ function AppMain() {
   }, [booted]);
   // Datos de un activo en un enlace (#activo=…): se enseñan y decides tú.
   const [datosActivo, setDatosActivo] = useState(null);
+  // Bloqueo con Face ID / huella, activado por defecto: se propone una vez a quien tiene copia en
+  // su servidor (si pierde la passkey, sus datos vuelven de allí). Crear la passkey exige un toque,
+  // así que no puede ponerse solo.
+  const [ofertaBloqueo, setOfertaBloqueo] = useState(false);
+  const conServidor = !!(bankCfg.workerUrl && bankCfg.token && syncCfg.version);
+  const hayMovs = movs.length > 0;
+  useEffect(() => {
+    if (!booted || !conServidor || !hayMovs || !tocaProponerBloqueo()) return;
+    try { if (sessionStorage.getItem("finz:bloqueo-propuesto") || /[?&]bank_session=/.test(window.location.search)) return; } catch { return; }
+    let vivo = true;
+    const t = setTimeout(() => bloqueoDisponible().then((ok) => {
+      if (!vivo || !ok) return;
+      try { sessionStorage.setItem("finz:bloqueo-propuesto", "1"); } catch { /* sigue */ }
+      setOfertaBloqueo(true);
+    }), 2500);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [booted, conServidor, hayMovs]);
   useEffect(() => {
     if (!booted) return;
     const d = parseEnlaceActivo(window.location.hash);
@@ -2915,6 +2934,7 @@ function AppMain() {
           setConectado((c) => (c ? { ...c, fase: "hecho" } : c));
         } : null}
         onClose={() => setConectado(null)} />}
+      {ofertaBloqueo && !settingsOpen && !entrarOpen && !invitacion && !conectado && <OfertaBloqueo conServidor={conServidor} onCerrar={() => setOfertaBloqueo(false)} />}
       {datosActivo && <ConfirmarDatosActivo datos={datosActivo} assets={assets} onAplicar={aplicarDatosActivo} onClose={() => setDatosActivo(null)} />}
       {invitacion && <AceptarInvitacion inv={invitacion} ocupado={bankCfg.workerUrl && bankCfg.token && !leerLlave() ? bankCfg.workerUrl : null} onAceptar={aceptarInvitacion} onClose={() => setInvitacion(null)} onListo={() => { setInvitacion(null); setConectarOpen(true); }} />}
       {entrarOpen && <EntrarModal inicial={entrarOpen.inicial} auto={entrarOpen.auto} onEntrar={entrar} onClose={() => setEntrarOpen(null)}

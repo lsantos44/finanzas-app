@@ -79,8 +79,9 @@ self.addEventListener("fetch", (e) => {
   }
   if (url.pathname.startsWith("/assets/")) {
     // Llevan su huella en el nombre: si está guardado (en esta copia o en la anterior), es
-    // exactamente ese archivo.
-    e.respondWith(caches.open(CACHE).then((c) => caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+    // exactamente ese archivo. ignoreVary: un servidor que responde con «Vary: Origin» haría que
+    // la copia guardada al instalar (sin Origin) no sirviera para los módulos (que lo llevan).
+    e.respondWith(caches.open(CACHE).then((c) => caches.match(req, { ignoreVary: true }).then((hit) => hit || fetch(req).then((res) => {
       // Un archivo que ya no existe llega como la página (text/html): eso no se guarda.
       if (res.ok && !(res.headers.get("content-type") || "").includes("text/html")) c.put(req, res.clone());
       return res;
