@@ -1,5 +1,5 @@
 import { Card } from "./comunes.jsx";
-import { C, catColor, fmtDate, fmtDateShort, fmtE, fmtE0, fmtPct, nfNum, shadeRamp, tnum } from "../core.js";
+import { C, catColor, isRefundPart, fmtDate, fmtDateShort, fmtE, fmtE0, fmtPct, nfNum, shadeRamp, tnum } from "../core.js";
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -26,15 +26,20 @@ function DonutCategories({ byCat, total, onDrill, parts, selectedCat, onHover, i
     }
     const map = new Map();
     for (const p of parts || []) {
-      // Ingresos = importes positivos; gastos = negativos.
-      if (p.cat !== focus || (income ? p.amount <= 0 : p.amount >= 0)) continue;
+      // Ingresos = importes positivos; gastos = negativos, y las DEVOLUCIONES (positivo con
+      // categoría de gasto) restan, igual que en el total de la categoría. Sin ellas, al entrar
+      // en una categoría salía más gasto que en el anillo de fuera.
+      if (p.cat !== focus) continue;
+      if (income ? p.amount <= 0 : !(p.amount < 0 || isRefundPart(p))) continue;
       const k = p.mov.pattern;
       if (!map.has(k)) map.set(k, { key: k, name: p.mov.concept.slice(0, 30), value: 0, ids: [] });
       const e = map.get(k);
       e.value += income ? p.amount : -p.amount;
       e.ids.push(p.mov.id); // qué movimientos componen exactamente esta porción
     }
-    const entries = [...map.values()].sort((a, b) => b.value - a.value);
+    // Un comercio puede quedar en negativo (te devolvieron algo comprado en otro periodo): no es
+    // porción del anillo, pero sale en la lista y descuenta del total.
+    const entries = [...map.values()].filter((e) => Math.abs(e.value) >= 0.005).sort((a, b) => b.value - a.value);
     return { entries, viewTotal: entries.reduce((s, e) => s + e.value, 0), level: "merchant" };
   }, [focus, byCat, total, parts, income]);
 
@@ -47,7 +52,7 @@ function DonutCategories({ byCat, total, onDrill, parts, selectedCat, onHover, i
   // el clic. En una vista anual ese trozo era enorme y parecía la app rota. Se pintan TODAS las
   // categorías: cada porción es suya y se puede pulsar. La lista de la derecha sigue llevando el
   // detalle para las porciones finas.
-  const chartData = entries;
+  const chartData = entries.filter((e) => e.value > 0);
 
   // En nivel 1, degradado del tono de la categoría (más intenso = más importante).
   const ramp = level === "merchant" ? shadeRamp(catColor(focus), entries.length) : null;
@@ -117,7 +122,7 @@ function DonutCategories({ byCat, total, onDrill, parts, selectedCat, onHover, i
               <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: sliceColor(e, i), opacity: sliceOpacity(e, i) }} />
               <span className="flex-1 truncate text-sm">{e.name}</span>
               <span className="text-sm font-medium" style={tnum}>{fmtE0(e.value)}</span>
-              <span className="w-11 text-right text-xs text-slate-400" style={tnum}>{viewTotal > 0 ? fmtPct(e.value / viewTotal) : "–"}</span>
+              <span className="w-11 text-right text-xs text-slate-400" style={tnum}>{viewTotal > 0 && e.value > 0 ? fmtPct(e.value / viewTotal) : "–"}</span>
               <ChevronRight size={13} className="text-slate-300 transition-colors group-hover:text-slate-500" />
             </button>
           ))}
