@@ -12,6 +12,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, P
    una categoría se abre el MISMO gráfico con el desglose por comercio; solo el último
    paso (un comercio concreto) va a la lista. `parts` trae los movimientos ya expandidos
    ({cat, amount, mov}); si no se pasa, se mantiene el comportamiento antiguo. */
+const MAX_PORCIONES = 40;
 function DonutCategories({ byCat, total, onDrill, parts, selectedCat, onHover, income, extraTotal = 0, extraIds = [] }) {
   const [focus, setFocus] = useState(null); // categoría en la que hemos entrado, o null
 
@@ -52,11 +53,21 @@ function DonutCategories({ byCat, total, onDrill, parts, selectedCat, onHover, i
   // el clic. En una vista anual ese trozo era enorme y parecía la app rota. Se pintan TODAS las
   // categorías: cada porción es suya y se puede pulsar. La lista de la derecha sigue llevando el
   // detalle para las porciones finas.
-  const chartData = entries.filter((e) => e.value > 0);
+  // En comercios, en cambio, una categoría como Restauración puede tener cientos: con un hueco de
+  // 1,5° entre porciones, a partir de 240 los huecos suman la vuelta entera y el anillo
+  // desaparecía. Se pintan los principales y el resto va junto en una porción que también se
+  // puede pulsar; la lista sigue enseñándolos todos.
+  const positivos = entries.filter((e) => e.value > 0);
+  const chartData = level === "merchant" && positivos.length > MAX_PORCIONES
+    ? [...positivos.slice(0, MAX_PORCIONES - 1), (() => {
+      const cola = positivos.slice(MAX_PORCIONES - 1);
+      return { key: "__resto", name: `Otros ${cola.length} comercios`, value: cola.reduce((t, e) => t + e.value, 0), ids: cola.flatMap((e) => e.ids), resto: true };
+    })()]
+    : positivos;
 
   // En nivel 1, degradado del tono de la categoría (más intenso = más importante).
   const ramp = level === "merchant" ? shadeRamp(catColor(focus), entries.length) : null;
-  const sliceColor = (d, i) => (level === "cat" ? catColor(d.name) : (ramp[i] || catColor(focus)));
+  const sliceColor = (d, i) => (level === "cat" ? catColor(d.name) : d.resto ? C.faint : (ramp[i] || catColor(focus)));
   const sliceOpacity = (d) => (level === "cat" && selectedCat && selectedCat !== d.name ? 0.35 : 1);
 
   const activate = (d) => {
