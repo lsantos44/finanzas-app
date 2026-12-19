@@ -577,6 +577,9 @@ const nfNum = new Intl.NumberFormat("es-ES", { useGrouping: "always" });
 // enseñarla sin enseñar tu dinero). Se hace aquí, en el formateador de euros por el que pasan
 // casi todos los importes, en vez de pantalla a pantalla: así no se escapa ninguno nuevo.
 // Lo que no es pantalla (el calendario exportado) usa los formateadores *Real.
+// Lo que identifica (comercios, conceptos, nombres de activos y si están alquilados) se
+// difumina con esta clase cuando el modo está activo (ver index.css).
+const PRIV = "privado-texto";
 const MASCARA = "••••\u00a0€"; // espacio que no se parte: el € no se queda solo en otra línea
 let PRIVADO = false;
 const esPrivado = () => PRIVADO;
@@ -4483,6 +4486,7 @@ export {
   esPrivado,
   setPrivado,
   MASCARA,
+  PRIV,
   nfEUR0,
   nfNum,
   normalizePattern,

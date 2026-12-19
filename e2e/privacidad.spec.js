@@ -40,3 +40,31 @@ test("el modo privacidad tapa los importes en todas las pestañas y se recuerda"
   await expect.poll(async () => (await importesVisibles(page)).length).toBeGreaterThan(0);
   await expect(page.getByText("••••\u00a0€")).toHaveCount(0);
 });
+
+test("el modo privacidad difumina comercios, conceptos y activos", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Ver una demo con datos de ejemplo/ }).click();
+  await page.getByRole("button", { name: "Ocultar importes" }).click();
+  const difuminado = (loc) => loc.evaluate((e) => getComputedStyle(e).filter);
+  // Desglose de una categoría: los comercios.
+  const tarjeta = page.locator("div.rounded-2xl").filter({ has: page.getByRole("heading", { name: "Gasto por categoría" }) });
+  await tarjeta.getByRole("button").filter({ hasText: "Supermercado" }).first().click();
+  await expect(tarjeta.getByText(/Ver movimientos de Supermercado/)).toBeVisible();
+  const comercio = tarjeta.locator(".privado-texto").first();
+  expect(await difuminado(comercio)).toContain("blur");
+  // La lista de movimientos: título y conceptos.
+  await tarjeta.getByRole("button").filter({ hasText: "€" }).first().click();
+  const lista = page.getByRole("dialog").last();
+  await expect(lista.locator("h2.privado-texto")).toBeVisible();
+  expect(await difuminado(lista.locator("h2"))).toContain("blur");
+  await page.keyboard.press("Escape");
+  // Activos: nombre y tipo (alquilado, vivienda…).
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button").filter({ hasText: "Activos" }).click();
+  const ficha = page.locator("button[aria-expanded]").filter({ has: page.locator(".privado-texto") }).first();
+  const nombres = ficha.locator(".privado-texto");
+  await expect(nombres).toHaveCount(2);
+  expect(await difuminado(nombres.first())).toContain("blur");
+  // Al quitarlo, se leen otra vez.
+  await page.getByRole("button", { name: "Mostrar importes" }).click();
+  expect(await difuminado(nombres.first())).toBe("none");
+});

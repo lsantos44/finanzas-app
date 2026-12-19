@@ -1,4 +1,4 @@
-import { C, fmtE0, nombreActivo, tipoActivo, tnum } from "../core.js";
+import { C, PRIV, fmtE0, nombreActivo, tipoActivo, tnum } from "../core.js";
 import { analizarInversiones, evolucionPlan, planesDe, valorPlanEn } from "../inversiones.js";
 import { deudaEn, estadoPrestamo, mesAnio, simularAmortizacion } from "../prestamo.js";
 import { Card } from "./comunes.jsx";
@@ -84,7 +84,7 @@ export function Hipoteca({ asset, e, movs, sinTitulo }) {
     .reduce((u, m) => (!u || m.date > u.date ? m : u), null), [movs, e.cuota]);
   const tuyo = asset.value ? asset.value - e.deuda : null;
   const fmtPct = (v) => (v * 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
-  if (!e.quedan) return <p className="text-sm text-emerald-700">🎉 {asset.name}: préstamo pagado.</p>;
+  if (!e.quedan) return <p className="text-sm text-emerald-700">🎉 <span className={PRIV}>{asset.name}</span>: préstamo pagado.</p>;
   const inter = e.proxima.interes, cap = e.proxima.capital;
   return (
     <div className="rounded-xl border p-3" style={{ borderColor: C.line }}>
@@ -114,7 +114,7 @@ export function Hipoteca({ asset, e, movs, sinTitulo }) {
       </div>
 
       <p className="mt-2 text-xs text-slate-600" style={tnum}>En intereses llevas <strong>{fmtE0(e.interesesPagados)}</strong> y te quedan <strong>{fmtE0(e.interesesRestantes)}</strong>: en total, {fmtE0(e.interesesTotales)}, el {pct(e.interesesTotales / e.capital)} de lo que pediste.</p>
-      {tuyo != null && <p className="mt-1 text-xs text-slate-600" style={tnum}>Lo que de verdad es tuyo de {asset.name}: <strong>{fmtE0(tuyo)}</strong> ({fmtE0(asset.value)} que vale − {fmtE0(e.deuda)} que debes){asset.value > 0 ? `, el ${pct(Math.max(0, tuyo) / asset.value)}` : ""}.</p>}
+      {tuyo != null && <p className="mt-1 text-xs text-slate-600" style={tnum}>Lo que de verdad es tuyo de <span className={PRIV}>{asset.name}</span>: <strong>{fmtE0(tuyo)}</strong> ({fmtE0(asset.value)} que vale − {fmtE0(e.deuda)} que debes){asset.value > 0 ? `, el ${pct(Math.max(0, tuyo) / asset.value)}` : ""}.</p>}
       {e.aviso && <p className="mt-1 text-[11px]" style={{ ...tnum, color: C.warn }}>Tus datos no cuadran del todo (con ese capital, tipo y plazo la cuota sería {fmtE0(e.aviso.cuotaTeorica)}). Lo que te queda sale de tu cuota y tu tipo; para afinarlo, pon en la ficha el capital pendiente que diga tu banco.</p>}
       {ultimo && <p className="mt-1 text-[11px] text-slate-400" style={tnum}>Último cargo en tu banco: {ultimo.date.toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · {fmtE0(-ultimo.amount)}</p>}
 

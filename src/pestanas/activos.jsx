@@ -1,6 +1,6 @@
 import { parseEnlaceActivo } from "../ui/enlace-activo.jsx";
 import { Hipoteca } from "../ui/patrimonio.jsx";
-import { C, nombreActivo, CATEGORIES_GASTO, CATEGORIES_INGRESO, EMOJI_CHOICES, GROUP_COLORS, GROUP_EMOJI, RENTA_CONCEPTO, RENTA_CUOTA, RENTA_REVISAR, TIPOS_ACTIVO, calcImputacion, calcRentaInmueble, catColor, fmtE0, fmtPct, monthsCoveredOf, movInGroup, r2, rentaConceptos, tipoActivo, tnum } from "../core.js";
+import { C, PRIV, nombreActivo, CATEGORIES_GASTO, CATEGORIES_INGRESO, EMOJI_CHOICES, GROUP_COLORS, GROUP_EMOJI, RENTA_CONCEPTO, RENTA_CUOTA, RENTA_REVISAR, TIPOS_ACTIVO, calcImputacion, calcRentaInmueble, catColor, fmtE0, fmtPct, monthsCoveredOf, movInGroup, r2, rentaConceptos, tipoActivo, tnum } from "../core.js";
 import { Btn, Card, Modal, Seg, useBackClose } from "../ui/comunes.jsx";
 import { Car, ChevronDown, ChevronRight, Download, FileText, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -286,7 +286,7 @@ function RentaReport({ assets, agg, periodLabel, onClose }) {
         ) : alquiler.map(({ a, ingreso, gasto, neto, conceptos, calc }) => (
           <Card key={a.id} className="p-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-semibold"><span className="mr-1.5">{a.emoji}</span>{a.name}</h3>
+              <h3 className="font-semibold"><span className="mr-1.5">{a.emoji}</span><span className={PRIV}>{a.name}</span></h3>
               <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: C.accentSoft, color: C.accent }}>🔑 En alquiler</span>
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2 text-center">
@@ -343,7 +343,7 @@ function RentaReport({ assets, agg, periodLabel, onClose }) {
           return (
             <Card key={a.id} className="p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold"><span className="mr-1.5">{a.emoji}</span>{a.name}</h3>
+                <h3 className="font-semibold"><span className="mr-1.5">{a.emoji}</span><span className={PRIV}>{a.name}</span></h3>
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">🏖️ Sin alquilar</span>
               </div>
               <p className="mt-1 text-xs text-slate-600">{im.falta ? <span style={{ color: C.warn }}>Pon el valor catastral en su ficha fiscal (✏️) para calcular la imputación de rentas.</span> : <>Imputación de rentas {anio}: <strong style={tnum}>{fmtE0(im.imputacion)}</strong> (se suma a tu base general).</>}</p>
@@ -354,7 +354,7 @@ function RentaReport({ assets, agg, periodLabel, onClose }) {
         {vivienda.map(({ a, gasto }) => (
           <Card key={a.id} className="p-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-semibold"><span className="mr-1.5">{a.emoji}</span>{a.name}</h3>
+              <h3 className="font-semibold"><span className="mr-1.5">{a.emoji}</span><span className={PRIV}>{a.name}</span></h3>
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">🏠 Vivienda habitual</span>
             </div>
             <div className="mt-1 text-xs text-slate-500">Gastos del periodo: <span className="font-semibold" style={{ ...tnum, color: C.expense }}>{fmtE0(gasto)}</span>. No genera rendimiento de alquiler.</div>
@@ -491,8 +491,8 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
                   className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-2xl" style={{ background: C.surfaceAlt }}>{a.emoji}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{nombreActivo(a)}</span>
-                    <span className="block truncate text-xs text-slate-500">{sub}</span>
+                    <span className={`block truncate font-semibold ${PRIV}`}>{nombreActivo(a)}</span>
+                    <span className={`block truncate text-xs text-slate-500 ${PRIV}`}>{sub}</span>
                   </span>
                   <span className="shrink-0 text-right" style={tnum}>
                     <span className="block font-semibold">{a.value ? fmtE0(a.value) : <span className="text-xs font-normal text-slate-400">sin valor</span>}</span>
@@ -668,7 +668,7 @@ function GruposTab({ groups, setGroups, groupStats, allGroupStats, movsAll, annu
                 <div className="h-1.5" style={{ background: g.color }} />
                 <div className="p-5">
                   <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2.5"><span className="text-2xl">{g.emoji}</span><div><h3 className="font-semibold">{g.name}</h3><p className="text-xs text-slate-400">{all.count} movimientos en total{g.keywords?.length ? ` · ${g.keywords.length} palabra${g.keywords.length > 1 ? "s" : ""} clave` : ""}</p></div></div>
+                    <div className="flex items-center gap-2.5"><span className="text-2xl">{g.emoji}</span><div><h3 className={`font-semibold ${PRIV}`}>{g.name}</h3><p className="text-xs text-slate-400">{all.count} movimientos en total{g.keywords?.length ? ` · ${g.keywords.length} palabra${g.keywords.length > 1 ? "s" : ""} clave` : ""}</p></div></div>
                     <button type="button" onClick={() => setEditing(g)} aria-label={`Editar ${g.name}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Pencil size={15} /></button>
                   </div>
                   <div className="mt-4 flex items-end justify-between gap-3">

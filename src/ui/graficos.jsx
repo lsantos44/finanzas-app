@@ -1,5 +1,5 @@
 import { Card } from "./comunes.jsx";
-import { C, catColor, isRefundPart, fmtDate, fmtDateShort, fmtE, fmtE0, fmtPct, nfNum, shadeRamp, tnum } from "../core.js";
+import { C, PRIV, catColor, isRefundPart, fmtDate, fmtDateShort, fmtE, fmtE0, fmtPct, nfNum, shadeRamp, tnum } from "../core.js";
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -131,7 +131,7 @@ function DonutCategories({ byCat, total, onDrill, parts, selectedCat, onHover, i
               onMouseEnter={() => level === "cat" && onHover?.(e.name)} onMouseLeave={() => level === "cat" && onHover?.(null)}
               className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
               <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: sliceColor(e, i), opacity: sliceOpacity(e, i) }} />
-              <span className="flex-1 truncate text-sm">{e.name}</span>
+              <span className={`flex-1 truncate text-sm ${level === "merchant" ? PRIV : ""}`}>{e.name}</span>
               <span className="text-sm font-medium" style={tnum}>{fmtE0(e.value)}</span>
               <span className="w-11 text-right text-xs text-slate-400" style={tnum}>{viewTotal > 0 && e.value > 0 ? fmtPct(e.value / viewTotal) : "–"}</span>
               <ChevronRight size={13} className="text-slate-300 transition-colors group-hover:text-slate-500" />

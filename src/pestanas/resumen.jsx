@@ -1,4 +1,4 @@
-import { C, INTERNAL_SET, MACRO_EMOJI, buildHierarchy, buildRecap, catColor, fmtDateShort, fmtE, fmtE0, fmtMonths, fmtPct, isRefundPart, macroColor, monthKey, monthLabelLong, nfNum, tnum } from "../core.js";
+import { C, PRIV, INTERNAL_SET, MACRO_EMOJI, buildHierarchy, buildRecap, catColor, fmtDateShort, fmtE, fmtE0, fmtMonths, fmtPct, isRefundPart, macroColor, monthKey, monthLabelLong, nfNum, tnum } from "../core.js";
 import { Btn, Card, HBar, Seg } from "../ui/comunes.jsx";
 import { DonutCategories, KPI, SaldoChart, StackedTime } from "../ui/graficos.jsx";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, PiggyBank, Search, Star, TrendingUp, X } from "lucide-react";
@@ -23,8 +23,8 @@ function AlertsCard({ alerts, onDrill, onOpenPending, onDismiss }) {
             className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-0.5 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
             <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: a.sev === "alta" ? C.expense : a.sev === "baja" ? C.accent : C.warn }} />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">{a.titulo}</span>
-              <span className="block text-xs text-slate-500">{a.detalle}</span>
+              <span className={`block text-sm font-medium ${PRIV}`}>{a.titulo}</span>
+              <span className={`block text-xs text-slate-500 ${PRIV}`}>{a.detalle}</span>
             </span>
             <ChevronRight size={14} className="mt-1 shrink-0 text-slate-300" />
           </button>
@@ -406,7 +406,7 @@ function ResumenTab({ agg, allAgg, granularity, setGranularity, onDrill, onPickM
               return (
                 <button key={name} type="button" onClick={() => onDrill({ type: "asset", key: name, label: `${a?.emoji || ""} ${name}` })}
                   className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                  <span className="flex items-center gap-2">{a?.emoji} {name}</span>
+                  <span className="flex items-center gap-2">{a?.emoji} <span className={PRIV}>{name}</span></span>
                   <span className="font-medium" style={tnum}>{fmtE0(v)}</span>
                 </button>
               );
@@ -436,7 +436,7 @@ function ResumenTab({ agg, allAgg, granularity, setGranularity, onDrill, onPickM
               <button key={m.id} type="button" onClick={() => onDrill({ type: "pattern", key: m.pattern, label: m.concept.slice(0, 42) })}
                 className="flex w-full items-start justify-between gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{m.concept}</span>
+                  <span className={`block truncate text-sm ${PRIV}`}>{m.concept}</span>
                   <span className="block truncate text-xs text-slate-400" style={tnum}>{fmtDateShort(m.date)}{m._out?.ratio >= 1.5 && <span style={{ color: C.warn }}> · ≈{nfNum.format(Math.round(m._out.ratio * 10) / 10)}× tu media en {m._out.cat}</span>}</span>
                 </span>
                 <span className="shrink-0 font-medium" style={{ ...tnum, color: C.expense }}>{fmtE0(m.amount)}</span>
