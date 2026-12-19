@@ -1,4 +1,4 @@
-import { C, CATEGORIES, IMPORT_CURRENCIES, WEB_SEARCH_USD, aiCategorizePatterns, guardarSugerenciasIA, leerSugerenciasIA, aiSupportsWeb, estimateWebCostUSD, expandParts, fmtDate, fmtE, identifiesMerchant, isProcessorPattern, isRefund, lockBodyScroll, monthKey, movInGroup, needsAmount, nfNum, orderByInfoGain, stripAccents, tnum, toDateInput, unlockBodyScroll } from "../core.js";
+import { C, PRIV, CATEGORIES, IMPORT_CURRENCIES, WEB_SEARCH_USD, aiCategorizePatterns, guardarSugerenciasIA, leerSugerenciasIA, aiSupportsWeb, estimateWebCostUSD, expandParts, fmtDate, fmtE, identifiesMerchant, isProcessorPattern, isRefund, lockBodyScroll, monthKey, movInGroup, needsAmount, nfNum, orderByInfoGain, stripAccents, tnum, toDateInput, unlockBodyScroll } from "../core.js";
 import { AssetSelect, Btn, Card, CatSelect, Modal, Money, Pill, Seg } from "./comunes.jsx";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Scissors, Search, Sparkles, Star, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -282,7 +282,7 @@ function PendientesPanel({ movsPend, amb, assets, setAssets, applyPending, aiOn,
                 <button type="button" onClick={() => setOpen(isOpen ? null : g.key)} className="flex w-full items-start gap-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                   <ChevronRight size={14} className="mt-0.5 shrink-0 text-slate-400 transition-transform" style={{ transform: isOpen ? "rotate(90deg)" : "none" }} />
                   <div className="min-w-0 flex-1">
-                    <div className="break-words text-sm font-medium" title={g.sample}>{g.sample}</div>
+                    <div className={`break-words text-sm font-medium ${PRIV}`} title={g.sample}>{g.sample}</div>
                     <div className="mt-0.5 text-xs text-slate-500" style={tnum}>
                       {g.count} {g.count === 1 ? "movimiento" : "movimientos"} · {fmtE(g.total)}
                       {e._ai && <span className="ml-2 inline-flex items-center gap-0.5 text-blue-700"><Sparkles size={11} /> IA</span>}
@@ -543,7 +543,7 @@ function DrillPanel({ drill, movs, assets, groups, outliers, onClose, onRecat, o
         <div className="flex items-center gap-2 border-b px-3 py-3 sm:px-4" style={{ borderColor: C.line }}>
           <button type="button" onClick={onClose} aria-label="Volver" className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><ChevronLeft size={20} /></button>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-base font-semibold">{drill.label}</h2>
+            <h2 className={`truncate text-base font-semibold ${PRIV}`}>{drill.label}</h2>
             <p className="text-xs text-slate-500" style={tnum}>{list.length} movimientos · <span style={{ color: total < 0 ? C.expense : C.income }}>{fmtE(total)}</span></p>
           </div>
           {list.length > 1 && <Seg ariaLabel="Ordenar movimientos" value={orden} onChange={(v) => { setOrden(v); setShown(60); }}
@@ -591,7 +591,7 @@ function DrillPanel({ drill, movs, assets, groups, outliers, onClose, onRecat, o
               <div key={m.id} className="border-b px-4 py-2.5 last:border-0" style={{ borderColor: C.line }}>
                 <div className="flex items-baseline justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="break-words text-sm" title={m.concept}>{m.concept}</div>
+                    <div className={`break-words text-sm ${PRIV}`} title={m.concept}>{m.concept}</div>
                     <div className="text-xs text-slate-500" style={tnum}>{fmtDate(m.date)}
                       {m.currency && (m.origAmount != null
                         ? <span className="ml-2 text-slate-400">· orig {Math.abs(m.origAmount).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {m.currency}</span>
@@ -629,13 +629,13 @@ function DrillPanel({ drill, movs, assets, groups, outliers, onClose, onRecat, o
                 {othersToAsset.length > 0 && onReassetAll && (
                   <div className="mt-1 text-[11px] text-slate-400">
                     Este activo está solo en este movimiento.{" "}
-                    <button type="button" onClick={() => onReassetAll(m, m.assetName)} className="font-medium text-blue-600 hover:underline">Aplicar {othersToAsset.length === 1 ? "también al otro" : `también a los otros ${othersToAsset.length}`} de «{m.pattern}»</button>
+                    <button type="button" onClick={() => onReassetAll(m, m.assetName)} className="font-medium text-blue-600 hover:underline">Aplicar {othersToAsset.length === 1 ? "también al otro" : `también a los otros ${othersToAsset.length}`} de «<span className={PRIV}>{m.pattern}</span>»</button>
                   </div>
                 )}
                 {showCat && others.length > 0 && !proc && (
                   <div className="mt-1 text-[11px] text-slate-400">
                     El cambio de categoría afecta solo a este movimiento.{" "}
-                    <button type="button" onClick={() => onRecat(m, m.splits ? m.splits[0].cat : (m.category || "Otros"), true)} className="font-medium text-blue-600 hover:underline">Aplicar «{m.splits ? m.splits[0].cat : (m.category || "Otros")}» {others.length === 1 ? "también al otro" : `también a los otros ${others.length}`} de «{m.pattern}»</button>
+                    <button type="button" onClick={() => onRecat(m, m.splits ? m.splits[0].cat : (m.category || "Otros"), true)} className="font-medium text-blue-600 hover:underline">Aplicar «{m.splits ? m.splits[0].cat : (m.category || "Otros")}» {others.length === 1 ? "también al otro" : `también a los otros ${others.length}`} de «<span className={PRIV}>{m.pattern}</span>»</button>
                   </div>
                 )}
                 {showCat && proc && <div className="mt-1 text-[11px] text-slate-400">«{m.pattern}» agrupa comercios distintos: el cambio afecta solo a este cargo.</div>}

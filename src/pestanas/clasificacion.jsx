@@ -1,4 +1,4 @@
-import { C, IMPORT_CURRENCIES, expandParts, fmtDate, fmtE, isProcessorPattern, isRefund, movInGroup, nfNum, stripAccents, tnum } from "../core.js";
+import { C, PRIV, IMPORT_CURRENCIES, expandParts, fmtDate, fmtE, isProcessorPattern, isRefund, movInGroup, nfNum, stripAccents, tnum } from "../core.js";
 import { AssetSelect, Btn, Card, CatSelect, Money, Pill, Seg } from "../ui/comunes.jsx";
 import { GroupTags } from "../ui/movimientos.jsx";
 import { Check, ChevronRight, ClipboardList, Pencil, Plus, Search, Star, Tag, Trash2, X } from "lucide-react";
@@ -118,7 +118,7 @@ function ClasificacionTab({ movs, assets, groups, onRecat, onReasset, onReassetA
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <ChevronRight size={14} className="shrink-0 text-slate-400 transition-transform" style={{ transform: isOpen ? "rotate(90deg)" : "none" }} />
-                      <span className="min-w-0 break-words text-sm font-medium" title={g.sample}>{g.sample}</span>
+                      <span className={`min-w-0 break-words text-sm font-medium ${PRIV}`} title={g.sample}>{g.sample}</span>
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-[22px] text-xs text-slate-500" style={tnum}>
                       <span>{g.count} {g.count === 1 ? "mov." : "movs."} · {fmtE(g.total)}</span>

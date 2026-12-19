@@ -42,3 +42,10 @@
 html.privado .recharts-yAxis .recharts-cartesian-axis-tick-value {
   visibility: hidden;
 }
+
+/* Y lo que te identifica (comercios, conceptos, nombres de activos, si están alquilados) se
+   difumina: se ve que hay algo, pero no qué. */
+html.privado .privado-texto {
+  filter: blur(6px);
+  user-select: none;
+}
