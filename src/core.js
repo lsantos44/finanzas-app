@@ -570,11 +570,26 @@ const DEFAULT_RULES = [
    FORMATO es-ES
    ============================================================ */
 // useGrouping "always": es-ES por defecto NO separa miles en cifras de 4 dígitos (2480 → «2480»)
-const nfEUR = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" });
-const nfEUR0 = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" });
+const nfEURReal = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" });
+const nfEUR0Real = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always" });
 const nfNum = new Intl.NumberFormat("es-ES", { useGrouping: "always" });
+// Modo privacidad: los importes salen como «•••• €» en toda la app (para usarla en el metro o
+// enseñarla sin enseñar tu dinero). Se hace aquí, en el formateador de euros por el que pasan
+// casi todos los importes, en vez de pantalla a pantalla: así no se escapa ninguno nuevo.
+// Lo que no es pantalla (el calendario exportado) usa los formateadores *Real.
+const MASCARA = "••••\u00a0€"; // espacio que no se parte: el € no se queda solo en otra línea
+let PRIVADO = false;
+const esPrivado = () => PRIVADO;
+const setPrivado = (v) => {
+  PRIVADO = !!v;
+  try { document.documentElement.classList.toggle("privado", PRIVADO); } catch { /* sin DOM */ }
+};
+const nfEUR = { format: (v) => (PRIVADO ? MASCARA : nfEURReal.format(v)) };
+const nfEUR0 = { format: (v) => (PRIVADO ? MASCARA : nfEUR0Real.format(v)) };
 const fmtE = (v) => nfEUR.format(v ?? 0);
 const fmtE0 = (v) => nfEUR0.format(v ?? 0);
+const fmtEReal = (v) => nfEURReal.format(v ?? 0);
+const fmtE0Real = (v) => nfEUR0Real.format(v ?? 0);
 const fmtPct = (v) => new Intl.NumberFormat("es-ES", { style: "percent", maximumFractionDigits: 1 }).format(v || 0);
 const fmtDate = (d) => d.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
 const fmtDateShort = (d) => d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
@@ -1881,8 +1896,8 @@ function buildICS(items, { alarmDaysBefore = 1 } = {}) {
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${icsDay(it.date)}`,
       `DTEND;VALUE=DATE:${icsDay(end)}`,
-      icsFold(`SUMMARY:${icsText(`${fmtE0(it.amount)} · ${it.label.slice(0, 40)}`)}`),
-      icsFold(`DESCRIPTION:${icsText(`Cargo ${it.variable ? "estimado" : "previsto"} de ${fmtE(it.amount)} (${it.cadence}). Estimación a partir de tu histórico.`)}`),
+      icsFold(`SUMMARY:${icsText(`${fmtE0Real(it.amount)} · ${it.label.slice(0, 40)}`)}`),
+      icsFold(`DESCRIPTION:${icsText(`Cargo ${it.variable ? "estimado" : "previsto"} de ${fmtEReal(it.amount)} (${it.cadence}). Estimación a partir de tu histórico.`)}`),
       "BEGIN:VALARM", "ACTION:DISPLAY", `TRIGGER:-P${alarmDaysBefore}D`,
       icsFold(`DESCRIPTION:${icsText(`Mañana: ${it.label.slice(0, 40)}`)}`),
       "END:VALARM", "END:VEVENT",
@@ -4465,6 +4480,9 @@ export {
   newConv,
   nextByMonths,
   nfEUR,
+  esPrivado,
+  setPrivado,
+  MASCARA,
   nfEUR0,
   nfNum,
   normalizePattern,

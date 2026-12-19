@@ -1,4 +1,4 @@
-import { C, aiLeerCapturas, fmtE, fmtE0, nfNum, tnum } from "../core.js";
+import { C, aiLeerCapturas, esPrivado, fmtE, fmtE0, nfNum, tnum } from "../core.js";
 import { Btn, Card, Modal, Seg } from "../ui/comunes.jsx";
 import { Bienvenida, ImportarArchivo, ListaOperaciones, Renta } from "./inversiones-extra.jsx";
 import { AnadirInversiones } from "./inversiones-anadir.jsx";
@@ -110,6 +110,7 @@ function BarraPct({ v }) {
 // Importe en una divisa («89,50 US$»); los peniques británicos, como «p».
 const enDivisa = (v, div) => {
   if (v == null) return "–";
+  if (esPrivado()) return "••••";
   if (div === "GBp" || div === "GBX") return `${v.toLocaleString("es-ES", { maximumFractionDigits: 2, minimumFractionDigits: 2 })} p`;
   try { return v.toLocaleString("es-ES", { style: "currency", currency: div, maximumFractionDigits: 2, minimumFractionDigits: 2 }); } catch { return `${v.toLocaleString("es-ES", { maximumFractionDigits: 2 })} ${div}`; }
 };
