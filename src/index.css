@@ -35,3 +35,10 @@
 @keyframes finz-fiesta { 0% { transform: translateY(-100%); } 12% { transform: translateY(0); } 85% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-100%); opacity: 0; } }
 .finz-fiesta { animation: finz-fiesta 3.5s ease-in-out forwards; }
 @media (prefers-reduced-motion: reduce) { .finz-fiesta { animation: none; } }
+
+/* Modo privacidad: los importes ya salen como «•••• €» desde el formateador; los ejes de
+   importes de los gráficos se formatean aparte, así que se ocultan aquí. Las fechas (eje X)
+   siguen a la vista. */
+html.privado .recharts-yAxis .recharts-cartesian-axis-tick-value {
+  visibility: hidden;
+}

@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect, useCallback, lazy, Suspense } from "react";
 
-import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, Moon } from "lucide-react";
+import { Plus, X, AlertTriangle, Search, Wallet, Settings, ClipboardList, Sun, Moon, Eye, EyeOff } from "lucide-react";
 import { LLEGA_CON_ACTIVO, LLEGA_CON_INVITACION, parseEnlaceActivo, parseInvitacion } from "./enlaces.js";
 import { OfertaBloqueo, tocaProponerBloqueo } from "./ui/bloqueo.jsx";
 import { AbrirCopia, ExportarCopia } from "./ui/copia.jsx";
@@ -8,7 +8,7 @@ import { AvisoAccesos, AvisoCaducado, fueRetirado, useAccesos, useLlaveDispositi
 import { bloqueoDisponible } from "./boveda.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
-import { IA_LIMITE_KEY, esOpenRouter, viaServidor, modeloAutoDe, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, cifrarCopia, esCopiaCifrada, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
+import { IA_LIMITE_KEY, esOpenRouter, viaServidor, modeloAutoDe, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, cifrarCopia, esCopiaCifrada, setPrivado, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { FiltersBar } from "./ui/filtros.jsx";
 import { ErrorBoundary } from "./ui/error-boundary.jsx";
@@ -413,6 +413,22 @@ function AppMain() {
     setAi(DEFAULT_AI_CFG); setAiProfiles([]); setAiDetail(false);
     setDrill(null); setImp(null); setPendingNotice(0); setError(null); setTab("resumen");
     setFilters((f) => ({ ...f, periodType: "all", month: "", from: "", to: "", cats: new Set(), assetsSel: new Set(), groupsSel: new Set() }));
+  }, []);
+
+  // Modo privacidad: tapa los importes en pantalla. Se recuerda en este dispositivo.
+  const [privado, setPrivadoState] = useState(() => {
+    let v = false;
+    try { v = localStorage.getItem("finz:privado") === "1"; } catch { /* noop */ }
+    setPrivado(v);
+    return v;
+  });
+  const alternarPrivado = useCallback(() => {
+    setPrivadoState((v) => {
+      const n = !v;
+      setPrivado(n);
+      try { localStorage.setItem("finz:privado", n ? "1" : "0"); } catch { /* noop */ }
+      return n;
+    });
   }, []);
 
   // Exportar abre una ventana que pide la clave: la copia sale cifrada salvo que digas lo contrario.
@@ -2359,7 +2375,10 @@ function AppMain() {
   const receiptTrends = useMemo(() => analyzeReceiptTrends(liveMovs), [liveMovs]);
   const [dismissedAlerts, setDismissedAlerts] = useState(() => { try { return new Set(JSON.parse(window.localStorage?.getItem("finz:dismissed:v1") || "[]")); } catch { return new Set(); } });
   const dismissAlert = useCallback((a) => setDismissedAlerts((s) => { const n = new Set(s); n.add(a.id); try { window.localStorage?.setItem("finz:dismissed:v1", JSON.stringify([...n])); } catch { /* cuota */ } return n; }), []);
-  const alerts = useMemo(() => buildAlerts({ movs: liveMovs, budgets, receiptTrends, outliers }).filter((a) => !dismissedAlerts.has(a.id)), [liveMovs, budgets, receiptTrends, outliers, dismissedAlerts]);
+  // Los avisos llevan importes ya escritos: `privado` los vuelve a escribir (tapados o no) al
+  // cambiar el modo privacidad, aunque no se use dentro.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const alerts = useMemo(() => buildAlerts({ movs: liveMovs, budgets, receiptTrends, outliers }).filter((a) => !dismissedAlerts.has(a.id)), [liveMovs, budgets, receiptTrends, outliers, dismissedAlerts, privado]);
   const upcoming = useMemo(() => upcomingCharges(movs, recurring, receiptTrends, dataRange ? dataRange[1] : null), [movs, recurring, receiptTrends, dataRange]);
   const momDelta = useMemo(() => {
     if (filters.periodType !== "month" || !filters.month) return null;
@@ -2759,6 +2778,11 @@ function AppMain() {
                     <span className="hidden sm:inline">por revisar</span>
                   </button>
                 )}
+                <button type="button" onClick={alternarPrivado} aria-pressed={privado}
+                  aria-label={privado ? "Mostrar importes" : "Ocultar importes"} title={privado ? "Mostrar importes" : "Modo privacidad: ocultar importes"}
+                  className="rounded-lg p-2 text-white/85 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+                  {privado ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
                 <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
                   aria-label={theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
                   title={theme === "dark" ? "Tema claro" : "Tema oscuro"}
