@@ -64,6 +64,7 @@ const AsistenteTab = perezoso(() => import("./pestanas/asistente.jsx"), "Asisten
 const ClasificacionTab = perezoso(() => import("./pestanas/clasificacion.jsx"), "ClasificacionTab");
 const InteligenciaTab = perezoso(() => import("./pestanas/ideas.jsx"), "InteligenciaTab");
 const PlanTab = perezoso(() => import("./pestanas/ideas.jsx"), "PlanTab");
+const RentaIdeas = perezoso(() => import("./pestanas/renta.jsx"), "RentaIdeas");
 const SettingsModal = perezoso(() => import("./ui/ajustes.jsx"), "SettingsModal");
 // Resumen y Análisis llevan los gráficos (recharts, la librería más pesada): bajo demanda también.
 const ResumenTab = perezoso(() => import("./pestanas/resumen.jsx"), "ResumenTab");
@@ -184,6 +185,7 @@ function AppMain() {
   }, []);
   const [drill, setDrill] = useState(null);
   const [buscando, setBuscando] = useState(false); // la lupa: buscador de toda la app
+  const [rentaAbierta, setRentaAbierta] = useState(false);
   const [fichaAbrir, setFichaAbrir] = useState(null); // id del activo cuya ficha abrir (buscador, enlaces)
   const [movEdit, setMovEdit] = useState(null); // null | { mode:"new" } | { mode:"edit", mov }
   const [granularity, setGranularity] = useState("month");
@@ -417,7 +419,7 @@ function AppMain() {
       setBankCfg(loadBank()); setSyncCfg(loadSync());
     }
     try { window.localStorage.removeItem(CHATS_KEY); window.localStorage.removeItem("finz:demo"); } catch { /* sin acceso */ }
-    borrarTodosLosDocs(); try { window.localStorage.removeItem("finz:docs-llave"); } catch { /* sin acceso */ }
+    borrarTodosLosDocs(); try { window.localStorage.removeItem("finz:docs-llave"); window.localStorage.removeItem("finz:renta:v1"); } catch { /* sin acceso */ }
     setDemo(false);
     setChatStore(() => { const c = newConv(); return { convs: [c], activeId: c.id }; });
     bootProtectRef.current = false; // borrado explícito: deja de proteger la copia previa
@@ -2922,8 +2924,10 @@ function AppMain() {
               {subIdea === "recap"
                 ? <MonthRecap movs={movs} onDrill={setDrill} />
                 : subIdea === "ideas"
-                ? <InteligenciaTab movs={movs} agg={agg} allAgg={allAgg}
-                    recurring={recurring} receiptTrends={receiptTrends} outlierMovs={outlierMovs} reducible={reducible} onDrill={setDrill} />
+                ? <><RentaIdeas movs={liveMovs} assets={assets} inversiones={inversiones} abierta={rentaAbierta} onAbrir={() => setRentaAbierta(true)} onCerrar={() => setRentaAbierta(false)}
+                    onActivo={(id) => { setTab("activos"); setSubAct("activos"); setFichaAbrir(id); }} onInversiones={() => setTab("inversiones")} />
+                  <InteligenciaTab movs={movs} agg={agg} allAgg={allAgg}
+                    recurring={recurring} receiptTrends={receiptTrends} outlierMovs={outlierMovs} reducible={reducible} onDrill={setDrill} /></>
                 : <PlanTab budgets={budgets} setBudgets={setBudgets} movs={movs} monthsAvail={monthsAvail} allAgg={allAgg}
                     agg={agg} reducible={reducible} setReducible={setReducible} recurring={recurring}
                     receiptTrends={receiptTrends} upcoming={upcoming} onDrill={setDrill} />}
@@ -2968,7 +2972,7 @@ function AppMain() {
           <Buscador movs={liveMovs} assets={assets}
             onClose={() => setBuscando(false)}
             onDrill={(d) => { setBuscando(false); setDrill(d); }}
-            onTab={(t) => { setBuscando(false); setTab(t); }}
+            onTab={(t) => { setBuscando(false); if (t === "renta") { setTab("ideas"); setSubIdea("ideas"); setRentaAbierta(true); } else setTab(t); }}
             onAjustes={(g) => { setBuscando(false); setSettingsOpen(g); }}
             onActivo={(a) => { setBuscando(false); setTab("activos"); setSubAct("activos"); setFichaAbrir(a.id); }}
             onAvanzada={() => { setBuscando(false); setDrill({ type: "search", key: "buscador", label: "Buscar movimientos" }); }} />

@@ -1,4 +1,4 @@
-import { INTERNAL_SET, RENTA_CONCEPTO, RENTA_CUOTA, expandParts, isRefund, stripAccents, tipoActivo } from "./core.js";
+import { INTERNAL_SET, RENTA_CONCEPTO, RENTA_CUOTA, calcRentaInmueble, expandParts, isRefund, rentaConceptos, stripAccents, tipoActivo } from "./core.js";
 import { estadoPrestamo } from "./prestamo.js";
 
 /* Ficha de un activo: lo que la app ya sabe por tus movimientos (lo que entra, lo que sale, los
@@ -255,6 +255,16 @@ export function datosRentaAnio(partes, anio) {
   const lista = [...cats.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const cuota = lista.filter(([c]) => RENTA_CONCEPTO[c] === RENTA_CUOTA).reduce((s, [, v]) => s + v, 0);
   return { ingreso, gasto, cats: lista, cuota };
+}
+
+/* El cálculo del alquiler de un inmueble para la Renta de `anio`: ingresos, gastos por concepto
+   y el rendimiento con amortización y reducción (calcRentaInmueble). */
+export function rentaDeInmueble(asset, partes, anio) {
+  const d = datosRentaAnio(partes, anio);
+  const conceptos = rentaConceptos(d.cats);
+  const reparacion = conceptos.find(([ap]) => ap === "Reparación y conservación")?.[1].total || 0;
+  const calc = calcRentaInmueble({ ingreso: d.ingreso, gastoDeducible: d.gasto - d.cuota, reparacion, fiscal: asset.fiscal || {}, anio });
+  return { d, conceptos, calc };
 }
 
 /* El aviso de actualizar la renta con el % que diga el contrato (IPC, el índice del INE…). */

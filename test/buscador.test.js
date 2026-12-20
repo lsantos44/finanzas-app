@@ -76,7 +76,7 @@ describe("buscar", () => {
   });
 
   it("lleva a pestañas y ajustes por palabras que alguien usaría", () => {
-    expect(buscar("irpf", ix).destinos.map((d) => d.id)).toContain("ideas");
+    expect(buscar("irpf", ix).destinos.map((d) => d.id)).toContain("renta");
     expect(buscar("copia de seguridad", ix).destinos.map((d) => d.id)).toContain("sync");
     expect(buscar("openrouter", ix).destinos.map((d) => d.id)).toEqual(["ia"]);
     expect(DESTINOS.every((d) => d.key === d.key.toUpperCase())).toBe(true);
