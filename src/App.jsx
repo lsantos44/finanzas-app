@@ -43,6 +43,7 @@ const MappingModal = perezoso(() => import("./ui/portada.jsx"), "MappingModal");
 const ValidationModal = perezoso(() => import("./ui/portada.jsx"), "ValidationModal");
 const VueltaOtroNavegador = perezoso(() => import("./ui/portada.jsx"), "VueltaOtroNavegador");
 const DrillPanel = perezoso(() => import("./ui/movimientos.jsx"), "DrillPanel");
+const Buscador = perezoso(() => import("./ui/buscador.jsx"), "Buscador");
 const MovEditModal = perezoso(() => import("./ui/movimientos.jsx"), "MovEditModal");
 const PendientesPanel = perezoso(() => import("./ui/movimientos.jsx"), "PendientesPanel");
 const AceptarInvitacion = perezoso(() => import("./ui/casa.jsx"), "AceptarInvitacion");
@@ -181,12 +182,27 @@ function AppMain() {
     headerRoRef.current.observe(el);
   }, []);
   const [drill, setDrill] = useState(null);
+  const [buscando, setBuscando] = useState(false); // la lupa: buscador de toda la app
   const [movEdit, setMovEdit] = useState(null); // null | { mode:"new" } | { mode:"edit", mov }
   const [granularity, setGranularity] = useState("month");
   const [imp, setImp] = useState(null);
   const [, setPendingNotice] = useState(0); // el aviso se muestra por otra vía; se conserva el setter
   const [pendingOpen, setPendingOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false); // true o el grupo a abrir ("ia", "sync"…)
+  // Ctrl K (o Cmd K) y «/» abren el buscador, salvo si se está escribiendo o hay otra ventana abierta.
+  useEffect(() => {
+    const onKey = (e) => {
+      const t = e.target;
+      const escribiendo = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      const atajo = (e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey) && !e.altKey;
+      if (!atajo && !(e.key === "/" && !escribiendo && !e.ctrlKey && !e.metaKey && !e.altKey)) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      e.preventDefault();
+      setBuscando(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const [demo, setDemo] = useState(() => { try { return localStorage.getItem("finz:demo") === "1"; } catch { return false; } });
   const [guiaInstalar, setGuiaInstalar] = useState(false);
   const [error, setError] = useState(null);
@@ -2762,7 +2778,7 @@ function AppMain() {
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
-                <button type="button" onClick={() => setDrill({ type: "search", key: "buscador", label: "Buscar movimientos" })} aria-label="Buscar movimientos"
+                <button type="button" onClick={() => setBuscando(true)} aria-label="Buscar en todo" title="Buscar en todo (Ctrl K)"
                   className="rounded-lg p-2 text-white/85 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
                   <Search size={17} />
                 </button>
@@ -2940,6 +2956,17 @@ function AppMain() {
           onCancel={() => { setImp(null); sampleRef.current = false; }}
           onRemap={() => setImp({ phase: "mapping", fileName: imp.fileName, rows: imp.rows, analysis: { cols: imp.cols, headerIdx: imp.dataStart - 1 } })}
           onConfirm={applyImport} />
+      )}
+      {buscando && (
+        <Suspense fallback={null}>
+          <Buscador movs={liveMovs} assets={assets}
+            onClose={() => setBuscando(false)}
+            onDrill={(d) => { setBuscando(false); setDrill(d); }}
+            onTab={(t) => { setBuscando(false); setTab(t); }}
+            onAjustes={(g) => { setBuscando(false); setSettingsOpen(g); }}
+            onActivo={() => { setBuscando(false); setTab("activos"); }}
+            onAvanzada={() => { setBuscando(false); setDrill({ type: "search", key: "buscador", label: "Buscar movimientos" }); }} />
+        </Suspense>
       )}
       {drill && agg && (
         <DrillPanel
