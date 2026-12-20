@@ -14,6 +14,7 @@ import { FiltersBar } from "./ui/filtros.jsx";
 import { ErrorBoundary } from "./ui/error-boundary.jsx";
 import { DISPOSITIVO, bankBase, bankFetch, bankHeaders, esDeRed, estaSaliendo, marcarSaliendo, textoConflicto } from "./servidor.js";
 import { desenvolver, envolver, guardarLlave, juntarCredencial, leerLlave, nuevaLlave, separarCredencial } from "./cifrado.js";
+import { borrarTodosLosDocs } from "./docs.js";
 
 /* Exportaciones con nombre: no las usa la app, existen para que el banco de pruebas
    ejerza EL MOTOR REAL y no una copia suya que se desincronice con el tiempo. */
@@ -183,6 +184,7 @@ function AppMain() {
   }, []);
   const [drill, setDrill] = useState(null);
   const [buscando, setBuscando] = useState(false); // la lupa: buscador de toda la app
+  const [fichaAbrir, setFichaAbrir] = useState(null); // id del activo cuya ficha abrir (buscador, enlaces)
   const [movEdit, setMovEdit] = useState(null); // null | { mode:"new" } | { mode:"edit", mov }
   const [granularity, setGranularity] = useState("month");
   const [imp, setImp] = useState(null);
@@ -415,6 +417,7 @@ function AppMain() {
       setBankCfg(loadBank()); setSyncCfg(loadSync());
     }
     try { window.localStorage.removeItem(CHATS_KEY); window.localStorage.removeItem("finz:demo"); } catch { /* sin acceso */ }
+    borrarTodosLosDocs(); try { window.localStorage.removeItem("finz:docs-llave"); } catch { /* sin acceso */ }
     setDemo(false);
     setChatStore(() => { const c = newConv(); return { convs: [c], activeId: c.id }; });
     bootProtectRef.current = false; // borrado explícito: deja de proteger la copia previa
@@ -936,10 +939,13 @@ function AppMain() {
   }, [booted]);
   const aplicarDatosActivo = useCallback((id, d) => {
     const { nombre, ...campos } = d;
+    const nid = id || "a" + Date.now();
     if (id) setAssets((as) => as.map((a) => (a.id === id ? { ...a, ...campos } : a)));
-    else setAssets((as) => [...as, { id: "a" + Date.now(), name: nombre || "Nuevo activo", emoji: "🏠", categories: [], uso: "otro", tipo: "inmueble", ...campos }]);
+    else setAssets((as) => [...as, { id: nid, name: nombre || "Nuevo activo", emoji: "🏠", categories: [], uso: "otro", tipo: "inmueble", ...campos }]);
     setDatosActivo(null);
     setTab("activos");
+    setSubAct("activos");
+    setFichaAbrir(nid); // y se abre su ficha, para ver lo que ha cambiado
   }, []);
   // Invitación de otra persona de casa: espacio propio en su servidor, con la copia cifrada.
   const [invitacion, setInvitacion] = useState(null);
@@ -2891,7 +2897,7 @@ function AppMain() {
                 <p className="mb-3 text-xs text-slate-500">Gastos por supra categoría → categoría → comercio (o por activo), e ingresos por origen. Respeta los filtros de arriba.</p>
                 <HierarchyExplorer parts={agg.parts} assets={assets} onDrill={setDrill} />
               </Card>
-              <PatrimonioCard assets={assets} inversiones={inversiones} movs={movs} saldo={bankSaldo} saldoSerie={saldoSerie} onIr={setTab} />
+              <PatrimonioCard assets={assets} inversiones={inversiones} movs={movs} saldo={bankSaldo} saldoSerie={saldoSerie} onIr={(t, id) => { setTab(t); if (id) { setSubAct("activos"); setFichaAbrir(id); } }} />
             </div>
           )}
           {tab === "clasificar" && agg && <ClasificacionTab movs={filteredMovs} assets={assets} groups={groups}
@@ -2903,7 +2909,7 @@ function AppMain() {
               <div className="flex"><Seg ariaLabel="Activos o etiquetas" value={subAct} onChange={setSubAct}
                 options={[{ v: "activos", l: "🏠 Activos" }, { v: "etiquetas", l: "🏷️ Etiquetas" }]} /></div>
               {subAct === "activos"
-                ? <ActivosTab assets={assets} setAssets={setAssets} agg={agg} rentaAgg={rentaAgg} allAgg={allAgg} onDrill={setDrill} periodLabel={describePeriod(filters)} onRenameAsset={renameAsset} onDeleteAsset={deleteAsset} />
+                ? <ActivosTab assets={assets} setAssets={setAssets} agg={agg} rentaAgg={rentaAgg} allAgg={allAgg} onDrill={setDrill} periodLabel={describePeriod(filters)} onRenameAsset={renameAsset} onDeleteAsset={deleteAsset} movs={liveMovs} abrirId={fichaAbrir} onCerrarFicha={() => setFichaAbrir(null)} />
                 : <GruposTab groups={groups} setGroups={setGroups} groupStats={groupStats} allGroupStats={allGroupStats}
                     movsAll={movs} annualFactor={allAgg.annualFactor} mesesData={allAgg.mesesData} onDrill={setDrill} />}
             </div>
@@ -2964,7 +2970,7 @@ function AppMain() {
             onDrill={(d) => { setBuscando(false); setDrill(d); }}
             onTab={(t) => { setBuscando(false); setTab(t); }}
             onAjustes={(g) => { setBuscando(false); setSettingsOpen(g); }}
-            onActivo={() => { setBuscando(false); setTab("activos"); }}
+            onActivo={(a) => { setBuscando(false); setTab("activos"); setSubAct("activos"); setFichaAbrir(a.id); }}
             onAvanzada={() => { setBuscando(false); setDrill({ type: "search", key: "buscador", label: "Buscar movimientos" }); }} />
         </Suspense>
       )}

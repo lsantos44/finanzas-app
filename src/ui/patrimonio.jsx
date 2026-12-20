@@ -212,7 +212,7 @@ export function PatrimonioCard({ assets, inversiones, movs, saldo, saldoSerie, o
       {p.prestamos.length > 0 && (
         <div className="mt-2 space-y-1">
           {p.prestamos.map(({ asset, e }) => (
-            <button key={asset.id || asset.name} type="button" onClick={() => onIr?.("activos")} className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ ...tnum, borderColor: C.line }}>
+            <button key={asset.id || asset.name} type="button" onClick={() => onIr?.("activos", asset.id)} className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" style={{ ...tnum, borderColor: C.line }}>
               <span className="text-lg">{asset.emoji}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">Hipoteca · {nombreActivo(asset)}</span>

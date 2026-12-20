@@ -343,6 +343,7 @@ export function borrarDatosLocales() {
   if (estado) estado.cedida = true;
   const cfg = leerConfig();
   try { (real || window.localStorage).clear(); } catch { /* sigue */ }
+  try { indexedDB.deleteDatabase("finz-docs"); } catch { /* sin documentos */ } // los de las fichas de activos
   if (cfg) olvidarPasskey(unb64u(cfg.cred));
   // Hasta recargar, lo que la app intente guardar (al cerrarse, por ejemplo) no va a ningún sitio:
   // si no, volvería a escribir los datos que se acaban de borrar.

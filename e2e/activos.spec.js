@@ -5,7 +5,7 @@ test("Activos: filtrar por tipo cambia la lista y las cifras, y se recuerda", as
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
   const secciones = page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true });
   await secciones.getByRole("button", { name: /Activos/ }).click();
-  const filas = page.locator("button[aria-expanded]");
+  const filas = page.locator("button[data-activo]");
   await expect(filas.first()).toBeVisible(); // la pestaña se carga aparte: hay que esperarla
   const todos = await filas.count();
   expect(todos).toBeGreaterThan(1);
@@ -22,7 +22,7 @@ test("Activos: el detalle de ingresos/gastos no desplaza la página de lado", as
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
   await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
-  await page.locator("button[aria-expanded]").first().click();
+  await page.locator("button[data-activo]").first().click();
   await page.getByRole("button", { name: /^Gastos\s/ }).first().click();
   const panel = page.getByRole("dialog", { name: /Movimientos de/ });
   await expect(panel).toBeVisible();
@@ -34,6 +34,11 @@ test("Activos: el detalle de ingresos/gastos no desplaza la página de lado", as
   }
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
+  // Debajo sigue la ficha del activo; al cerrarla, la página vuelve a moverse.
+  const ficha = page.getByRole("dialog", { name: /Ficha de/ });
+  await expect(ficha).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ficha).toBeHidden();
   expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
 });
 
@@ -41,7 +46,7 @@ test("dividir un movimiento entre dos categorías", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
   await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
-  await page.locator("button[aria-expanded]").first().click();
+  await page.locator("button[data-activo]").first().click();
   await page.getByRole("button", { name: /^Gastos\s/ }).first().click();
   const panel = page.getByRole("dialog", { name: /Movimientos de/ });
   await panel.getByRole("button", { name: "Dividir movimiento" }).first().click();
@@ -53,7 +58,7 @@ test("Activos: ponerle a uno el nombre de otro los junta", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
   await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
-  const filas = page.locator("button[aria-expanded]");
+  const filas = page.locator("button[data-activo]");
   await expect(filas.first()).toBeVisible();
   const antes = await filas.count();
   // Nombre de un activo que ya existe.
@@ -62,7 +67,7 @@ test("Activos: ponerle a uno el nombre de otro los junta", async ({ page }) => {
   const dlg = page.getByRole("dialog", { name: "Editar activo" });
   const destino = await dlg.getByPlaceholder("Coche, Casa, Segunda residencia…").inputValue();
   await dlg.getByRole("button", { name: "Cancelar" }).click();
-  await filas.first().click(); // se pliega: así el siguiente «Editar» es el del garaje
+  await page.getByRole("dialog", { name: /Ficha de/ }).getByRole("button", { name: "Volver" }).click();
   // Uno nuevo (el garaje alquilado) y luego se junta con él.
   await page.getByRole("button", { name: "Nuevo" }).first().click();
   const nuevo = page.getByRole("dialog", { name: "Nuevo activo" });
@@ -82,7 +87,7 @@ test("Activos: dos con el mismo nombre se juntan solos", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
   await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
-  const filas = page.locator("button[aria-expanded]");
+  const filas = page.locator("button[data-activo]");
   await expect(filas.first()).toBeVisible();
   const antes = await filas.count();
   await page.getByRole("button", { name: "Nuevo" }).first().click();
@@ -100,7 +105,7 @@ test("los movimientos se pueden ordenar por fecha además de por importe", async
   await page.goto("/");
   await page.getByRole("button", { name: /demo con datos de ejemplo/i }).click();
   await page.getByRole("navigation", { name: "Secciones" }).filter({ visible: true }).getByRole("button", { name: /Activos/ }).click();
-  await page.locator("button[aria-expanded]").first().click();
+  await page.locator("button[data-activo]").first().click();
   await page.getByRole("button", { name: /^Gastos\s/ }).first().click();
   const panel = page.getByRole("dialog", { name: /Movimientos de/ });
   const fechas = async () => (await panel.locator("text=/^\\d{2}\\/\\d{2}\\/\\d{4}/").allTextContents()).map((t) => { const [d, m, y] = t.slice(0, 10).split("/"); return `${y}${m}${d}`; });

@@ -1,11 +1,11 @@
 import { parseEnlaceActivo } from "../ui/enlace-activo.jsx";
-import { Hipoteca } from "../ui/patrimonio.jsx";
-import { C, PRIV, nombreActivo, CATEGORIES_GASTO, CATEGORIES_INGRESO, EMOJI_CHOICES, GROUP_COLORS, GROUP_EMOJI, RENTA_CONCEPTO, RENTA_CUOTA, RENTA_REVISAR, TIPOS_ACTIVO, calcImputacion, calcRentaInmueble, catColor, fmtE0, fmtPct, monthsCoveredOf, movInGroup, r2, rentaConceptos, tipoActivo, tnum } from "../core.js";
+import { C, PRIV, nombreActivo, CATEGORIES_GASTO, CATEGORIES_INGRESO, EMOJI_CHOICES, GROUP_COLORS, GROUP_EMOJI, RENTA_CONCEPTO, RENTA_CUOTA, RENTA_REVISAR, TIPOS_ACTIVO, calcImputacion, calcRentaInmueble, catColor, fmtE0, monthsCoveredOf, movInGroup, r2, rentaConceptos, tipoActivo, tnum } from "../core.js";
 import { Btn, Card, Modal, Seg, useBackClose } from "../ui/comunes.jsx";
-import { Car, ChevronDown, ChevronRight, Download, FileText, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
+import { Car, ChevronRight, Download, FileText, Pencil, Plus, Tag, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { estadoPrestamo, mesAnio, prestamoValido } from "../prestamo.js";
-import { InmuebleGraficas } from "./activos-inmueble.jsx";
+import { AvisoTarjeta, FichaActivo, avisoActivo, partesDe } from "./activo-ficha.jsx";
+import { borrarDocsDe } from "../docs.js";
 
 /* ============================================================
    PESTAÑA ACTIVOS
@@ -368,7 +368,15 @@ function RentaReport({ assets, agg, periodLabel, onClose }) {
   );
 }
 
-function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodLabel, onRenameAsset, onDeleteAsset }) {
+function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodLabel, onRenameAsset, onDeleteAsset, movs = [], abrirId = null, onCerrarFicha }) {
+  // La ficha abierta: la que tocas o la que llega del buscador (abrirId).
+  const [fichaId, setFichaId] = useState(null);
+  const fichaAbierta = assets.find((a) => a.id === (fichaId ?? abrirId)) || null;
+  const cerrarFicha = () => { setFichaId(null); onCerrarFicha?.(); };
+  useBackClose(!!fichaAbierta, cerrarFicha);
+  const guardarFicha = (id, patch) => setAssets((as) => as.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+  const hoyAviso = useMemo(() => new Date(), []);
+  const avisos = useMemo(() => new Map(assets.map((a) => [a.id, avisoActivo(a, partesDe(movs, assets, a.name), hoyAviso)])), [assets, movs, hoyAviso]);
   const [report, setReport] = useState(false);
   useBackClose(report, () => setReport(false));
   const [editing, setEditing] = useState(null);
@@ -418,9 +426,6 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
   ];
   const fActivo = filtros.find((x) => x.v === filtro) || filtros[0];
   const visibles = resumen.filter((r) => fActivo.ids.includes(r.a.id));
-  // Abiertos: con un solo activo, abierto; si no, todos plegados (la lista es el vistazo).
-  const [abiertos, setAbiertos] = useState(() => new Set(assets.length === 1 ? [assets[0].id] : []));
-  const alternar = (id) => setAbiertos((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const deudaDe = (a) => (a.prestamo ? estadoPrestamo(a.prestamo)?.deuda || 0 : 0);
   const kpi = {
     valor: visibles.reduce((t, r) => t + (r.a.value || 0), 0),
@@ -475,24 +480,17 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
 
         <div className="space-y-2">
           {visibles.map(({ a, gasto: real, ingreso: ingresoReal, neto: netoReal }) => {
-            const abierto = abiertos.has(a.id);
-            const full = allAgg.byAsset.get(a.name) || 0;
-            const factorA = factorDe(a);
-            const proj = full * factorA;
-            const incomeProj = (allAgg.byAssetIncome.get(a.name) || 0) * factorA;
-            const netProj = incomeProj - proj;
-            const desglose = [...(agg.byAssetCat.get(a.name) || new Map()).entries()].filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
             const ep = a.prestamo ? estadoPrestamo(a.prestamo) : null;
-            const vivienda = a.uso === "vivienda";
-            const sub = [USO[a.uso] || TIPOS_ACTIVO.find((t) => t.v === tipoActivo(a))?.l.replace(/^\S+\s/, ""), ep && ep.deuda > 0 ? "con hipoteca" : null].filter(Boolean).join(" · ");
+            const sub = [USO[a.uso] || TIPOS_ACTIVO.find((t) => t.v === tipoActivo(a))?.l.replace(/^\S+\s/, ""), a.uso === "alquiler" && a.contrato?.renta ? `${fmtE0(a.contrato.renta)}/mes` : null, ep && ep.deuda > 0 ? "con hipoteca" : null].filter(Boolean).join(" · ");
             return (
               <Card key={a.id} className="overflow-hidden">
-                <button type="button" onClick={() => alternar(a.id)} aria-expanded={abierto}
+                <button type="button" onClick={() => setFichaId(a.id)} aria-haspopup="dialog" data-activo={a.id}
                   className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-2xl" style={{ background: C.surfaceAlt }}>{a.emoji}</span>
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate font-semibold ${PRIV}`}>{nombreActivo(a)}</span>
                     <span className={`block truncate text-xs text-slate-500 ${PRIV}`}>{sub}</span>
+                    <AvisoTarjeta aviso={avisos.get(a.id)} />
                   </span>
                   <span className="shrink-0 text-right" style={tnum}>
                     <span className="block font-semibold">{a.value ? fmtE0(a.value) : <span className="text-xs font-normal text-slate-400">sin valor</span>}</span>
@@ -500,74 +498,16 @@ function ActivosTab({ assets, setAssets, agg, rentaAgg, allAgg, onDrill, periodL
                       {ingresoReal > 0 ? `neto ${netoReal >= 0 ? "+" : "−"}${fmtE0(Math.abs(netoReal))}` : real > 0 ? `−${fmtE0(real)}` : "sin gastos"}
                     </span>
                   </span>
-                  <ChevronDown size={16} className="shrink-0 text-slate-400 transition-transform" style={{ transform: abierto ? "rotate(180deg)" : "none" }} />
+                  <ChevronRight size={16} className="shrink-0 text-slate-400" />
                 </button>
-
-                {abierto && (
-                  <div className="space-y-4 border-t px-4 pb-4 pt-3" style={{ borderColor: C.line }}>
-                    {/* El periodo: lo que entra y lo que sale. */}
-                    <div className="grid grid-cols-3 gap-2" style={tnum}>
-                      {ingresoReal > 0 && <button type="button" onClick={() => onDrill({ type: "asset", key: a.name, sign: "in", label: `${a.emoji} ${a.name} · ingresos` })} className="rounded-xl p-2 text-left hover:bg-slate-50" style={{ background: C.surfaceAlt }}>
-                        <div className="text-[10px] text-slate-500">Ingresos</div><div className="font-semibold" style={{ color: C.income }}>{fmtE0(ingresoReal)}</div><div className="truncate text-[10px] text-slate-400">{periodLabel}</div></button>}
-                      <button type="button" onClick={() => onDrill({ type: "asset", key: a.name, sign: "out", label: `${a.emoji} ${a.name} · gastos` })} className="rounded-xl p-2 text-left hover:bg-slate-50" style={{ background: C.surfaceAlt }}>
-                        <div className="text-[10px] text-slate-500">Gastos</div><div className="font-semibold" style={{ color: real ? C.expense : C.muted }}>{fmtE0(real)}</div><div className="truncate text-[10px] text-slate-400">{periodLabel}</div></button>
-                      <div className="rounded-xl p-2" style={{ background: C.surfaceAlt }}>
-                        <div className="text-[10px] text-slate-500">{ingresoReal > 0 ? "Neto al año" : "Al año"}</div>
-                        <div className="font-semibold" style={{ color: ingresoReal > 0 ? (netProj >= 0 ? C.income : C.expense) : C.ink }}>{ingresoReal > 0 ? `${netProj >= 0 ? "+" : "−"}${fmtE0(Math.abs(netProj))}` : fmtE0(proj)}</div>
-                        <div className="text-[10px] text-slate-400">estimado</div>
-                      </div>
-                      {/* Rentabilidad: solo si da algo o podría darlo (no en tu vivienda). */}
-                      {!vivienda && a.value > 0 && incomeProj > 0 && (
-                        <div className="rounded-xl p-2" style={{ background: C.surfaceAlt }}>
-                          <div className="text-[10px] text-slate-500">Rentabilidad neta</div>
-                          <div className="font-semibold" style={{ color: netProj >= 0 ? C.income : C.expense }}>{fmtPct(netProj / a.value)}</div>
-                          <div className="text-[10px] text-slate-400">bruta {fmtPct(incomeProj / a.value)}</div>
-                        </div>
-                      )}
-                    </div>
-
-                    {desglose.length > 0 && real > 0 && (
-                      <div>
-                        <div className="flex h-2.5 w-full overflow-hidden rounded-full" role="img" aria-label="En qué se va el gasto">
-                          {desglose.map(([cat, v]) => <div key={cat} style={{ width: `${(v / real) * 100}%`, background: catColor(cat) }} title={`${cat}: ${fmtE0(v)}`} />)}
-                        </div>
-                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-600" style={tnum}>
-                          {desglose.slice(0, 5).map(([cat, v]) => <span key={cat} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: catColor(cat) }} />{cat} {fmtE0(v)}</span>)}
-                          {desglose.length > 5 && <span className="text-slate-400">+{desglose.length - 5}</span>}
-                        </div>
-                      </div>
-                    )}
-
-                    {ep ? (
-                      <details className="group rounded-xl border" style={{ borderColor: C.line }}>
-                        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm [&::-webkit-details-marker]:hidden" style={tnum}>
-                          <span className="font-semibold">Hipoteca</span>
-                          <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{ep.quedan ? `te quedan ${fmtE0(ep.deuda)} · hasta ${ep.fin.toLocaleDateString("es-ES", { month: "short", year: "numeric" }).replace(".", "")}` : "pagada"}</span>
-                          <ChevronDown size={15} className="shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
-                        </summary>
-                        <div className="px-3 pb-3"><Hipoteca asset={a} e={ep} sinTitulo /></div>
-                      </details>
-                    ) : (tipoActivo(a) === "inmueble" || tipoActivo(a) === "vehiculo") && (
-                      <button type="button" onClick={() => { setAbrirPrestamo(true); setEditing(a); }} className="inline-flex items-center gap-1 text-xs font-medium hover:underline" style={{ color: C.accent }}>
-                        <Plus size={13} /> Añadir hipoteca o préstamo
-                      </button>
-                    )}
-
-                    {(a.prestamo || a.compra) && <InmuebleGraficas a={a} />}
-
-                    <div className="flex flex-wrap items-center gap-2 border-t pt-3" style={{ borderColor: C.line }}>
-                      <Btn size="sm" onClick={() => onDrill({ type: "asset", key: a.name, label: `${a.emoji} ${a.name}` })}>Movimientos <ChevronRight size={13} /></Btn>
-                      <Btn size="sm" kind="subtle" onClick={() => setEditing(a)}><Pencil size={13} /> Editar</Btn>
-                      <span className="ml-auto truncate text-[10px] text-slate-400">{a.categories.length ? a.categories.join(" · ") : "Solo lo asignado a mano"}</span>
-                    </div>
-                  </div>
-                )}
               </Card>
             );
           })}
         </div>
       </>)}
-      {editing && <AssetModal asset={editing === "new" ? null : editing} allAssets={assets} abrirPrestamo={abrirPrestamo} onClose={() => { setEditing(null); setAbrirPrestamo(false); }} onSave={save} onDelete={() => { if (onDeleteAsset ? onDeleteAsset(editing) : true) setEditing(null); }} />}
+      {fichaAbierta && <FichaActivo asset={fichaAbierta} assets={assets} movs={movs} agg={agg} periodLabel={periodLabel} onClose={cerrarFicha}
+        onEditar={(a, o) => { if (o?.prestamo) setAbrirPrestamo(true); setEditing(a); }} onSave={(patch) => guardarFicha(fichaAbierta.id, patch)} onDrill={onDrill} />}
+      {editing && <AssetModal asset={editing === "new" ? null : editing} allAssets={assets} abrirPrestamo={abrirPrestamo} onClose={() => { setEditing(null); setAbrirPrestamo(false); }} onSave={save} onDelete={() => { const e = editing; if (onDeleteAsset ? onDeleteAsset(e) : true) { setEditing(null); if (e.id === fichaAbierta?.id) cerrarFicha(); borrarDocsDe(e.id).catch(() => {}); } }} />}
       {report && <RentaReport assets={assets} agg={rentaAgg || agg} periodLabel={periodLabel} onClose={() => setReport(false)} />}
     </div>
   );
