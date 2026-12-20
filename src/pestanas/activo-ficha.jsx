@@ -1,14 +1,14 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, Check, ChevronLeft, ChevronRight, Copy, FileText, Lock, Pencil, Plus, Trash2, Upload } from "lucide-react";
-import { C, PRIV, TIPOS_ACTIVO, calcImputacion, calcRentaInmueble, catColor, fmtDate, fmtE, fmtE0, fmtPct, lockBodyScroll, nombreActivo, rentaConceptos, tipoActivo, tnum, unlockBodyScroll } from "../core.js";
+import { C, PRIV, TIPOS_ACTIVO, calcImputacion, catColor, fmtDate, fmtE, fmtE0, fmtPct, lockBodyScroll, nombreActivo, tipoActivo, tnum, unlockBodyScroll } from "../core.js";
 import { Btn, Card, Modal } from "../ui/comunes.jsx";
 import { Hipoteca } from "../ui/patrimonio.jsx";
 import { estadoPrestamo, mesAnio } from "../prestamo.js";
 import { InmuebleGraficas } from "./activos-inmueble.jsx";
 import {
-  avisoActivo, compararCambio, completitud, costeVehiculo, curvaValor, datosRentaAnio, diasHasta, estadoAlquiler, fechaCorta, fechaLarga,
-  partesDe, proximaActualizacion, rentaActualizada, resumenFicha, vencimientos,
+  avisoActivo, compararCambio, completitud, costeVehiculo, curvaValor, diasHasta, estadoAlquiler, fechaCorta, fechaLarga,
+  partesDe, proximaActualizacion, rentaActualizada, rentaDeInmueble, resumenFicha, vencimientos,
 } from "../ficha.js";
 import { MAX_BYTES, TIPOS, borrarDoc, docsDisponibles, guardarDoc, leerDoc, listarDocs } from "../docs.js";
 
@@ -169,13 +169,7 @@ const anioRentaDe = (partes) => {
   const y = new Date().getFullYear();
   return partes.some((p) => p.date.getFullYear() === y - 1) ? y - 1 : y;
 };
-function calcRenta(asset, partes, anio) {
-  const d = datosRentaAnio(partes, anio);
-  const conceptos = rentaConceptos(d.cats);
-  const reparacion = conceptos.find(([ap]) => ap === "Reparación y conservación")?.[1].total || 0;
-  const calc = calcRentaInmueble({ ingreso: d.ingreso, gastoDeducible: d.gasto - d.cuota, reparacion, fiscal: asset.fiscal || {}, anio });
-  return { d, conceptos, calc };
-}
+const calcRenta = rentaDeInmueble;
 
 function PestanaResumen({ asset, partes, r, onDrill, onCompletar, onTab, agg, periodLabel, onSave, onAnadirPrestamo }) {
   const hoy = new Date();

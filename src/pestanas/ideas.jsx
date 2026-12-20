@@ -98,7 +98,7 @@ function InteligenciaTab({ movs, agg, allAgg, recurring, receiptTrends, outlierM
           </div>
 
           {/* Detalle en dos columnas, filas de una línea */}
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {subiendo.length > 0 && (
               <Sec icon={<TrendingUp size={15} style={{ color: C.warn }} />} title="Recibos subiendo" total={`+${fmtE0(subiendoImpact)}/año`} totalColor={C.warn}>
                 {subiendo.map((t) => (
@@ -135,7 +135,7 @@ function InteligenciaTab({ movs, agg, allAgg, recurring, receiptTrends, outlierM
           </div>
 
           {(reducibleTot > 0 || inversionTot > 0) && (
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {reducibleTot > 0 && (
                 <Card className="p-4">
                   <h2 className="mb-1 flex items-center gap-1.5 text-sm font-semibold"><PiggyBank size={15} style={{ color: C.income }} /> Idea de ahorro</h2>
