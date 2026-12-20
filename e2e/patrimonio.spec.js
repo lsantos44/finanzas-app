@@ -33,8 +33,11 @@ test("Análisis: patrimonio al final, con su hipoteca que lleva a Activos", asyn
   await expect(page.getByText(/cuota 36 de 300/)).toBeVisible();
   await expect(page.getByText("Deudas", { exact: true }).first()).toBeVisible();
   await page.getByText(/Hipoteca · Piso de prueba/).click();
-  // En Activos, dentro de la ficha del piso (con un solo activo, abierta) y plegada.
-  await page.locator("summary", { hasText: "Hipoteca" }).click();
+  // Lleva a la ficha del piso, con la hipoteca y su detalle plegado.
+  const ficha = page.getByRole("dialog", { name: "Ficha de Piso de prueba" });
+  await expect(ficha).toBeVisible();
+  await expect(ficha.getByRole("heading", { name: "Hipoteca" })).toBeVisible();
+  await ficha.locator("summary", { hasText: "Detalle y simulador" }).click();
   await expect(page.getByText(/Tipo implícito/)).toBeVisible();
   await expect(page.getByText(/son intereses/)).toBeVisible();
   await expect(page.getByText(/Último cargo en tu banco/)).toHaveCount(0); // en Activos no se cruzan movimientos
@@ -47,6 +50,7 @@ test("Activos: añadir la hipoteca en la ficha con vista previa del tipo", async
   await preparar(page, { conPrestamo: false });
   await page.goto("/");
   await page.locator('nav[aria-label="Secciones"]:visible').getByRole("button", { name: /Activos/ }).click();
+  await page.locator("button[data-activo]").first().click();
   await page.getByRole("button", { name: /Añadir hipoteca o préstamo/ }).click();
   await page.getByLabel(/Apodo o dirección/).fill("Calle de Prueba 1");
   await page.getByLabel("Lo que pediste").fill("180000");
@@ -56,8 +60,9 @@ test("Activos: añadir la hipoteca en la ficha con vista previa del tipo", async
   await expect(page.getByText(/Tipo de interés que sale/)).toBeVisible();
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).assets[0].prestamo || null)).toMatchObject({ capital: 180000, cuota: 800, plazo: 300, pagadas: 36 });
-  await expect(page.getByText("Piso de prueba (Calle de Prueba 1)")).toBeVisible();
-  await expect(page.locator("summary", { hasText: "Hipoteca" })).toBeVisible();
+  const ficha = page.getByRole("dialog", { name: "Ficha de Piso de prueba" });
+  await expect(ficha.getByText("Piso de prueba (Calle de Prueba 1)")).toBeVisible();
+  await expect(ficha.getByRole("heading", { name: "Hipoteca" })).toBeVisible();
 });
 
 test("un enlace con datos de un activo: se revisa, se aplica y la ficha enseña sus gráficas", async ({ page }) => {
@@ -69,6 +74,8 @@ test("un enlace con datos de un activo: se revisa, se aplica y la ficha enseña 
   await expect(page.getByText(/2,6 % fijo/)).toBeVisible();
   await page.getByRole("button", { name: "Aplicar" }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("finz:cfg:v1")).assets[0])).toMatchObject({ name: "Piso de prueba", value: 260000, compra: { precio: 200000 }, prestamo: { tin: 2.6, pagadas: 36 } });
+  // Al aplicarlo se abre la ficha del activo con sus gráficas.
+  await expect(page.getByRole("dialog", { name: "Ficha de Piso de prueba" })).toBeVisible();
   await expect(page.getByText("Revalorización")).toBeVisible();
   await expect(page.getByText("De tu bolsillo")).toBeVisible();
   await expect(page.getByRole("img", { name: /Valor del inmueble, deuda/ })).toBeVisible();
@@ -81,6 +88,7 @@ test("en la app instalada: pegar el enlace con los datos dentro de la ficha", as
   await preparar(page, { conPrestamo: false });
   await page.goto("/");
   await page.locator('nav[aria-label="Secciones"]:visible').getByRole("button", { name: /Activos/ }).click();
+  await page.locator("button[data-activo]").first().click();
   await page.getByRole("button", { name: /Añadir hipoteca o préstamo/ }).click();
   const datos = { nombre: "x", apodo: "Calle de Prueba 2", valor: 250000, prestamo: { capital: 150000, cuota: 700, plazo: 300, pagadas: 12, tin: 3, ref: HOY } };
   await page.getByLabel("Pegar enlace con los datos").fill("https://misfinanzas.cc/#activo=" + Buffer.from(JSON.stringify(datos)).toString("base64url"));

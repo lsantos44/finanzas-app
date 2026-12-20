@@ -2491,7 +2491,7 @@ function juntarActivosRepetidos(assets) {
     for (const a of g) {
       if (a === queda) continue;
       fuera.add(a.id);
-      for (const k of ["value", "valorFecha", "prestamo", "compra"]) if (junto[k] == null && a[k] != null) junto[k] = a[k];
+      for (const k of ["value", "valorFecha", "prestamo", "compra", "contrato", "seguroRenueva", "itv", "kmAnio", "m2"]) if (junto[k] == null && a[k] != null) junto[k] = a[k];
       junto.categories = [...new Set([...(junto.categories || []), ...(a.categories || [])])];
       if (a.name !== queda.name) renombres.set(a.name, queda.name);
     }

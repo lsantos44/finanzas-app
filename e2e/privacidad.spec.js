@@ -60,7 +60,7 @@ test("el modo privacidad difumina comercios, conceptos y activos", async ({ page
   await page.keyboard.press("Escape");
   // Activos: nombre y tipo (alquilado, vivienda…).
   await page.getByRole("navigation", { name: "Secciones" }).getByRole("button").filter({ hasText: "Activos" }).click();
-  const ficha = page.locator("button[aria-expanded]").filter({ has: page.locator(".privado-texto") }).first();
+  const ficha = page.locator("button[data-activo]").filter({ has: page.locator(".privado-texto") }).first();
   const nombres = ficha.locator(".privado-texto");
   await expect(nombres).toHaveCount(2);
   expect(await difuminado(nombres.first())).toContain("blur");
