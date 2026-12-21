@@ -637,7 +637,20 @@ const siguienteLaborable = (f) => { let d = sumarDias(f, 1); while ([0, 6].inclu
 /* Siempre hay un cierre que enseñar: de 17:35 a las 9:00, el de hoy (o el último, en fin de
    semana); durante la sesión, el del último día de bolsa ya cerrado (el precio que llega mientras
    cotiza no es un cierre). `proximo`: cuándo llega el siguiente cierre («hoy 17:35», «22:00»…). */
-export function cierreDelDia(a, datos, ahora = new Date()) {
+/* Un fondo publica su valor con 1–2 días de retraso y, mientras no llega otro, el último cambio
+   seguía saliendo en cada cierre (el del jueves, el viernes, el sábado, el lunes…). Con `vistos`
+   (lo que este dispositivo ya ha enseñado: { simbolo: { s: sesión, f: valor de qué día, b: el que
+   había en la sesión anterior } }) el movimiento de un fondo sale en el primer cierre en que se ve
+   su valor nuevo y no en los siguientes. Sin `vistos`, como antes. Devuelve el mapa actualizado. */
+function fondoNuevo(vistos, clave, sesion, d1) {
+  const v = vistos[clave];
+  if (!v) return { cuenta: true, v: { s: sesion, f: d1, b: null } };
+  if (v.s === sesion) return { cuenta: v.b == null || d1 > v.b, v: { ...v, f: d1 > v.f ? d1 : v.f } };
+  if (sesion > v.s) return { cuenta: d1 > v.f, v: { s: sesion, f: d1, b: v.f } };
+  return { cuenta: v.b == null || d1 > v.b, v }; // un cierre anterior al último visto: no se toca
+}
+
+export function cierreDelDia(a, datos, ahora = new Date(), vistos = null) {
   const h = horaMadrid(ahora);
   const enVentana = ventanaCierre(ahora);
   const laborable = h.dow >= 1 && h.dow <= 5;
@@ -654,19 +667,34 @@ export function cierreDelDia(a, datos, ahora = new Date()) {
   // La sesión: el día del último precio de las acciones (sin acciones, el de cualquier producto).
   const sesion = (acciones.length ? acciones : filas).reduce((mx, x) => (x.fecha > mx ? x.fecha : mx), "");
   const eeuuAbierta = enVentana && laborable && h.min >= 15 * 60 + 30 && h.min < 22 * 60 + 5 && sesion === h.fecha;
-  const cuenta = (x) => (x.f.p.tipo === "accion" ? x.fecha === sesion : true);
+  const nuevosVistos = vistos ? { ...vistos } : null;
+  const fondoCuenta = (x) => {
+    if (!nuevosVistos) return true;
+    const r = fondoNuevo(nuevosVistos, x.f.p.simbolo || x.f.p.id, sesion, x.fecha);
+    nuevosVistos[x.f.p.simbolo || x.f.p.id] = r.v;
+    return r.cuenta;
+  };
+  const cuenta = (x) => (x.f.p.tipo === "accion" ? x.fecha === sesion : fondoCuenta(x));
   const porEnt = new Map();
+  let hayAcciones = false, fondosFecha = null;
   for (const x of filas) {
     const f = x.f, e = f.p.entidad || "Sin entidad";
-    if (!porEnt.has(e)) porEnt.set(e, { nombre: e, hoy: 0, antes: 0, movidos: [], fondosFecha: null, enCurso: 0 });
+    if (!porEnt.has(e)) porEnt.set(e, { nombre: e, hoy: 0, antes: 0, movidos: [], fondosFecha: null, enCurso: 0, sinNuevo: null, cuentan: 0 });
     const g = porEnt.get(e);
-    if (!cuenta(x)) continue;
+    if (!cuenta(x)) {
+      // Fondo sin valor nuevo: no suma; se dice de qué día es el último que hay.
+      if (f.p.tipo !== "accion") g.sinNuevo = !g.sinNuevo || x.fecha > g.sinNuevo ? x.fecha : g.sinNuevo;
+      continue;
+    }
+    g.cuentan++;
+    if (f.p.tipo === "accion") hayAcciones = true;
+    else fondosFecha = !fondosFecha || x.fecha > fondosFecha ? x.fecha : fondosFecha;
     g.hoy += x.hoy; g.antes += x.valor - x.hoy;
     if (x.pct != null) g.movidos.push({ id: f.p.id, nombre: f.p.nombre, pct: x.pct, ticker: f.p.simbolo, isin: f.p.isin, tipo: f.p.tipo, fecha: x.fecha });
     if (f.p.tipo !== "accion" && x.fecha < sesion) g.fondosFecha = !g.fondosFecha || x.fecha < g.fondosFecha ? x.fecha : g.fondosFecha;
     if (eeuuAbierta && f.p.tipo === "accion" && esDeEEUU(f, datos)) g.enCurso++;
   }
-  const plataformas = [...porEnt.values()].map((g) => ({ ...g, pct: g.antes ? g.hoy / g.antes : null, movidos: g.movidos.sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).slice(0, 3) }))
+  const plataformas = [...porEnt.values()].map((g) => ({ ...g, sinNuevo: g.cuentan ? null : g.sinNuevo, pct: g.antes ? g.hoy / g.antes : null, movidos: g.movidos.sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).slice(0, 3) }))
     .sort((x, y) => Math.abs(y.hoy) - Math.abs(x.hoy));
   const hoy = plataformas.reduce((t, g) => t + g.hoy, 0), antes = plataformas.reduce((t, g) => t + g.antes, 0);
   const pct = antes ? hoy / antes : null;
@@ -679,8 +707,23 @@ export function cierreDelDia(a, datos, ahora = new Date()) {
   else if (laborable && !enVentana) proximo = { dia: h.fecha, hora: "17:35", que: "cierre de hoy" };
   else { const d = laborable && h.min >= 9 * 60 ? siguienteLaborable(h.fecha) : (laborable ? h.fecha : siguienteLaborable(h.fecha)); proximo = { dia: d, hora: "17:35", que: "próximo cierre" }; }
   proximo.hoy = proximo.dia === h.fecha;
-  return { sesion, hoy, pct, plataformas, enCurso, notable, proximo,
+  const sinNuevo = plataformas.reduce((mx, g) => (g.sinNuevo && (!mx || g.sinNuevo > mx) ? g.sinNuevo : mx), null);
+  return { sesion, hoy, pct, plataformas, enCurso, notable, proximo, hayAcciones, fondosFecha, sinNuevo, hoyMadrid: h.fecha, vistos: nuevosVistos,
     paraIA: [...todos].filter((x) => Math.abs(x.pct) >= 0.01).sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct)).slice(0, 6) };
+}
+
+/* «Cierre bolsa hoy 21/12 y fondos J 17/12». Bolsa: hoy, ayer o la letra del día; fondos: la
+   letra del día de su último valor (L M X J V S D). */
+const LETRA_DIA = ["D", "L", "M", "X", "J", "V", "S"];
+export const diaCorto = (f) => `${LETRA_DIA[new Date(f + "T12:00:00Z").getUTCDay()]} ${f.slice(8, 10)}/${f.slice(5, 7)}`;
+export function tituloCierre(c) {
+  if (!c) return "";
+  const ddmm = (f) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
+  const rel = (f) => (f === c.hoyMadrid ? `hoy ${ddmm(f)}` : f === sumarDias(c.hoyMadrid, -1) ? `ayer ${ddmm(f)}` : diaCorto(f));
+  const bolsa = c.hayAcciones ? `Cierre bolsa ${c.enCurso ? "Europa " : ""}${rel(c.sesion)}${c.enCurso ? " (EE. UU. abierta)" : ""}` : "";
+  const fondos = c.fondosFecha ? `fondos ${diaCorto(c.fondosFecha)}` : c.sinNuevo ? "fondos sin valor nuevo" : "";
+  if (!bolsa) return fondos ? `Cierre ${fondos}` : `Cierre ${rel(c.sesion)}`;
+  return fondos ? `${bolsa} y ${fondos}` : bolsa;
 }
 
 // «Se actualiza hoy a las 17:35» / «… el mar 2 dic a las 17:35» / «Se completa a las 22:00 (cierre de EE. UU.)».
