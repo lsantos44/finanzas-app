@@ -2586,6 +2586,73 @@ function repetidosDeSesion(movs) {
   }
   return fuera;
 }
+/* El banco cambia la referencia de un movimiento que ya tenías. Pasa sobre todo con los Bizum en
+   bancos que no dan una referencia fija (Santander): el servidor la fabrica con la fecha, el importe
+   y el concepto, y si el banco manda el concepto o la fecha de otra forma, sale otra. La app lo
+   tomaba por nuevo y quedaba repetido.
+   Señal fiable: en una descarga COMPLETA de una cuenta, un movimiento que ya tenías de esas fechas
+   ya no viene, y en su lugar viene otro de la misma cuenta, mismo importe y como mucho 3 días de
+   diferencia. Es el mismo con otra referencia. Dos Bizum iguales de verdad no se tocan: el banco
+   sigue mandando los dos. Solo se miran los días de en medio de lo descargado (los bordes pueden
+   venir cortados), y cada movimiento solo se empareja una vez.
+   Devuelve:
+   - saltar: índices de `filas` que no hay que añadir (ya los tienes).
+   - referencias: [{ id, bankId }] — el que ya tenías pasa a llevar la referencia nueva.
+   - papelera: ids que entraron repetidos antes de esto (por la bandeja del servidor) y sobran. */
+function referenciasCambiadas(existentes, filas) {
+  const out = { saltar: new Set(), referencias: [], papelera: [] };
+  const cuentaFila = (r) => r.cuenta || r.accountUid || "";
+  const mismaCuenta = (m, r) => (m.cuenta && r.cuenta ? m.cuenta === r.cuenta : !!m.accountUid && m.accountUid === r.accountUid);
+  const diaN = (dia) => (/^\d{4}-\d{2}-\d{2}$/.test(dia) ? Date.UTC(+dia.slice(0, 4), +dia.slice(5, 7) - 1, +dia.slice(8, 10)) / DIA_MS : null);
+  const porId = new Map(existentes.filter((m) => m.bankId).map((m) => [m.bankId, m]));
+  const grupos = new Map();
+  filas.forEach((r, i) => {
+    const d = diaN(String(r.date || "").slice(0, 10));
+    if (!r.bankId || d === null || !cuentaFila(r)) return;
+    const k = cuentaFila(r);
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push({ r, i, d, cents: Math.round((Number(r.amount) || 0) * 100) });
+  });
+  const usados = new Set();
+  for (const lista of grupos.values()) {
+    if (lista.length < 3) continue; // con tan poco no se sabe qué cubre la descarga
+    const min = Math.min(...lista.map((x) => x.d)), max = Math.max(...lista.map((x) => x.d));
+    const ids = new Set(lista.map((x) => x.r.bankId));
+    const muestra = lista[0].r;
+    // Lo que ya tenías de esta cuenta y de los días de en medio, y que el banco ya no manda.
+    const desaparecidos = existentes.filter((m) => {
+      if (!m.bankId || ids.has(m.bankId) || !mismaCuenta(m, muestra)) return false;
+      const d = diaN(diaLocalMov(m.date));
+      return d !== null && d > min && d < max;
+    }).map((m) => ({ m, d: diaN(diaLocalMov(m.date)), cents: Math.round((Number(m.amount) || 0) * 100), pat: m.pattern || normalizePattern(m.concept || "") }));
+    if (!desaparecidos.length) continue;
+    // Candidatos: lo que viene y no tenías, o lo que entró DESPUÉS del desaparecido (un repetido).
+    const candidatos = lista.map((x) => ({ ...x, ya: porId.get(x.r.bankId) || null, pat: normalizePattern(x.r.concept || "") }))
+      .filter((x) => !x.ya || !x.ya.omit);
+    const pares = [];
+    for (const v of desaparecidos) for (const c of candidatos) {
+      if (c.cents !== v.cents || Math.abs(c.d - v.d) > 3) continue;
+      if (c.ya && !(c.ya.at && v.m.at ? c.ya.at > v.m.at : c.ya.id > v.m.id)) continue;
+      pares.push({ v, c, coste: Math.abs(c.d - v.d) * 2 + (c.pat === v.pat ? 0 : 1) });
+    }
+    pares.sort((a, b) => a.coste - b.coste);
+    for (const { v, c } of pares) {
+      if (usados.has(v.m.id) || out.saltar.has(c.i) || (c.ya && usados.has(c.ya.id))) continue;
+      usados.add(v.m.id);
+      out.saltar.add(c.i);
+      if (!c.ya) { out.referencias.push({ id: v.m.id, bankId: c.r.bankId }); continue; }
+      usados.add(c.ya.id);
+      // Ya entró repetido. Si borraste el original y te quedaste el repetido, ya está arreglado.
+      if (v.m.omit) continue;
+      // Se queda el que ya revisaste (si solo revisaste el repetido, ese); si no, el original.
+      const quedaRepetido = c.ya.confirmed === true && v.m.confirmed !== true;
+      if (quedaRepetido) { out.papelera.push(v.m.id); continue; }
+      out.referencias.push({ id: v.m.id, bankId: c.r.bankId });
+      out.papelera.push(c.ya.id);
+    }
+  }
+  return out;
+}
 const DIA_MS = 86400000;
 const cuentaDe = (m) => m.accountUid || m.file || "";
 const LIBRE_PARA_TRASPASO = new Set([null, undefined, "", "Otros", "Otros ingresos", "Traspasos entre cuentas"]);
@@ -4403,6 +4470,7 @@ export {
   classifyForImport,
   emparejarTraspasos,
   sinRepetidosDeSesion,
+  referenciasCambiadas,
   repetidosDeSesion,
   juntarActivosRepetidos,
   entidadIban,
