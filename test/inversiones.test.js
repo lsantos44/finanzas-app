@@ -410,6 +410,50 @@ describe("cierre del día (datos inventados)", () => {
   });
 });
 
+describe("cierre: los fondos salen una vez y el título dice de qué día es cada cosa", () => {
+  // Datos inventados: una acción y un fondo; el fondo publica el jueves 17 y no vuelve a publicar.
+  const d = {
+    series: { ACC: [["2026-12-17", 10], ["2026-12-18", 11], ["2026-12-21", 12]], FND: [["2026-12-16", 100], ["2026-12-17", 104]] },
+    meta: { ACC: { divisa: "EUR" }, FND: { divisa: "EUR" } },
+  };
+  const inv = { posiciones: [
+    { id: "a", nombre: "Acción", entidad: "Bróker", tipo: "accion", simbolo: "ACC", participaciones: 10, coste: 100, alta: "2026-12-01" },
+    { id: "f", nombre: "Fondo", entidad: "Banco", tipo: "fondo", simbolo: "FND", participaciones: 10, coste: 1000, alta: "2026-12-01" },
+  ] };
+  it("el viernes sale el cambio del fondo; el lunes ya no, y lo dice", async () => {
+    const { cierreDelDia, tituloCierre } = await import("../src/inversiones.js");
+    const a = analizarInversiones(inv, d, []);
+    const dv = { ...d, series: { ...d.series, ACC: d.series.ACC.slice(0, 2) } }; // el viernes aún no hay lunes
+    const av = analizarInversiones(inv, dv, []);
+    const vie = cierreDelDia(av, dv, new Date("2026-12-18T17:00:00Z"), {}); // viernes 18:00
+    expect(vie.plataformas.find((g) => g.nombre === "Banco").hoy).toBeCloseTo(40, 6);
+    expect(tituloCierre(vie)).toBe("Cierre bolsa hoy 18/12 y fondos J 17/12");
+    // Mismo cierre otra vez (otra pantalla, otra recarga): sigue saliendo.
+    expect(cierreDelDia(av, dv, new Date("2026-12-18T20:00:00Z"), vie.vistos).plataformas.find((g) => g.nombre === "Banco").hoy).toBeCloseTo(40, 6);
+    const lun = cierreDelDia(a, d, new Date("2026-12-21T17:00:00Z"), vie.vistos); // lunes 18:00
+    const banco = lun.plataformas.find((g) => g.nombre === "Banco");
+    expect(banco.hoy).toBe(0);
+    expect(banco.sinNuevo).toBe("2026-12-17");
+    expect(lun.hoy).toBeCloseTo(10, 6); // solo la acción
+    expect(tituloCierre(lun)).toBe("Cierre bolsa hoy 21/12 y fondos sin valor nuevo");
+    // Llega el valor del viernes: vuelve a salir.
+    const d2 = { ...d, series: { ...d.series, FND: [...d.series.FND, ["2026-12-18", 102]] } };
+    const lun2 = cierreDelDia(analizarInversiones(inv, d2, []), d2, new Date("2026-12-21T17:30:00Z"), lun.vistos);
+    expect(lun2.plataformas.find((g) => g.nombre === "Banco").hoy).toBeCloseTo(-20, 6);
+    expect(tituloCierre(lun2)).toBe("Cierre bolsa hoy 21/12 y fondos V 18/12");
+    // Por la mañana (bolsa abierta) se enseña el cierre de ayer… o del viernes.
+    const mar = cierreDelDia(analizarInversiones(inv, d2, []), d2, new Date("2026-12-22T10:00:00Z"), lun2.vistos);
+    expect(tituloCierre(mar)).toMatch(/^Cierre bolsa ayer 21\/12/);
+  });
+  it("sin memoria de lo visto, como antes", async () => {
+    const { cierreDelDia } = await import("../src/inversiones.js");
+    const a = analizarInversiones(inv, d, []);
+    const lun = cierreDelDia(a, d, new Date("2026-12-21T17:00:00Z"));
+    expect(lun.plataformas.find((g) => g.nombre === "Banco").hoy).toBeCloseTo(40, 6);
+    expect(lun.vistos).toBe(null);
+  });
+});
+
 describe("planes de pensiones", async () => {
   const { evolucionPlan, planesDe, valorPlanEn } = await import("../src/inversiones.js");
   // Datos inventados: un plan que valía 1.000 € el día que pasó a ser tuyo.

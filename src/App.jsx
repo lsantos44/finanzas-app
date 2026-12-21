@@ -419,7 +419,7 @@ function AppMain() {
       setBankCfg(loadBank()); setSyncCfg(loadSync());
     }
     try { window.localStorage.removeItem(CHATS_KEY); window.localStorage.removeItem("finz:demo"); } catch { /* sin acceso */ }
-    borrarTodosLosDocs(); try { window.localStorage.removeItem("finz:docs-llave"); window.localStorage.removeItem("finz:renta:v1"); } catch { /* sin acceso */ }
+    borrarTodosLosDocs(); try { window.localStorage.removeItem("finz:docs-llave"); window.localStorage.removeItem("finz:renta:v1"); window.localStorage.removeItem("finz:cierre-fondos:v1"); } catch { /* sin acceso */ }
     setDemo(false);
     setChatStore(() => { const c = newConv(); return { convs: [c], activeId: c.id }; });
     bootProtectRef.current = false; // borrado explícito: deja de proteger la copia previa
