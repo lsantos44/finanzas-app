@@ -8,7 +8,7 @@ import { AvisoAccesos, AvisoCaducado, fueRetirado, useAccesos, useLlaveDispositi
 import { bloqueoDisponible } from "./boveda.js";
 import { BarraPestanas, guardarOrden, leerOrden, ordenarPestanas } from "./ui/barra-pestanas.jsx";
 import { AvisoDemo, GuiaInstalar, PuestaEnMarcha } from "./ui/puesta-en-marcha.jsx";
-import { IA_LIMITE_KEY, esOpenRouter, viaServidor, modeloAutoDe, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, cifrarCopia, esCopiaCifrada, setPrivado, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
+import { IA_LIMITE_KEY, esOpenRouter, viaServidor, modeloAutoDe, openRouterSaldo, gastoIAEn, sumarGastoIA, aiEjemplos, firmaSync, ALL_TABS, ASSET_EMOJI, BANK_KEY, BUILD_STAMP, C, CATEGORIES, CHATS_KEY, DEFAULT_AI_CFG, DEFAULT_MATERIALIDAD, DEFAULT_REDUCIBLE, DEFAULT_RULES, ENTITY_STOP, GROUP_COLORS, INGRESO_SET, INTERNAL_SET, LLEGA_CON_ENLACE, PRIO, SAMPLE_GROUPS, SNAP_PREFIX, STORE, STORE_KEYS, SYNC_KEY, THEME, THEME_KEY, TOKENS, TRANSFER_SET, VIVIENDA, abrirAcceso, cifrarCopia, esCopiaCifrada, setPrivado, aiProviderLabel, ambKey, ambiguousPatterns, analyzeReceiptTrends, analyzeRows, applyCfg, auditRules, b64u, bankErrDetail, bankIsEmpty, buildAlerts, buildMonthClose, buildMovements, calcImputacion, calcRentaInmueble, classifyForImport, emparejarTraspasos, sinRepetidosDeSesion, repetidosDeSesion, referenciasCambiadas, juntarActivosRepetidos, computeBankSaldo, computeOutliers, conciliar, daysBetween, decodeBuffer, dedupeAgainst, describePeriod, deserializeMovs, detectDelimiter, detectRecurring, expandParts, fmtAgo, fmtDate, fmtDateShort, genSampleCSV, identifiesMerchant, isConditional, isProcessorPattern, isRefundPart, isSpreadsheetFile, isoDay, learnedRule, leerAccesoGuardado, listSnapshots, loadBank, loadSync, makeAccessLink, matchRule, merchantEntity, mergeBank, missingIncome, monthKey, monthLabel, monthsCoveredOf, movInGroup, movKey, needsAmount, newConv, nfEUR, nfNum, normalizePattern, parseAccessLink, parseDateAny, parseEsNumber, r2c, rebuildRules, recordarAcceso, refundFromHistory, refundIndex, ruleConditionsHold, ruleId, runQuery, saveBank, saveSync, serializeCfg, serializeMovs, setItemSeguro, setTema, shouldSnapshot, sortedRules, spreadsheetToRows, stripAccents, tipoActivo, tnum, tokenizeCSV, totalsOf, upcomingCharges, upcomingIncome, viviendaPorDefecto, writeSnapshot } from "./core.js";
 import { Card, Seg, Spinner, useBackClose } from "./ui/comunes.jsx";
 import { FiltersBar } from "./ui/filtros.jsx";
 import { ErrorBoundary } from "./ui/error-boundary.jsx";
@@ -1340,8 +1340,27 @@ function AppMain() {
     setMovs((ms) => [...(viejos.size ? ms.map((m) => (viejos.has(m.id) ? { ...m, category: "Traspasos entre cuentas", assetName: undefined, splits: null, confirmed: true } : m)) : ms), ...applied]);
   };
   // Ingesta común: mapea, deduplica por id de banco, clasifica y añade. Devuelve nº nuevos.
-  const ingestBankMovements = useCallback((list, sourceLabel) => {
+  const ingestBankMovements = useCallback((list, sourceLabel, { completa = false } = {}) => {
     const existing = bankIdsRef.current;
+    // Descarga completa de la cuenta (no la bandeja del servidor, que solo trae lo que faltaba):
+    // lo que el banco ya no manda y ha vuelto con otra referencia no se añade otra vez.
+    if (completa) {
+      const actuales = stateRef.current?.movs || movs;
+      const rc = referenciasCambiadas(actuales, list);
+      if (rc.saltar.size) {
+        list = list.filter((_, i) => !rc.saltar.has(i));
+        for (const { bankId } of rc.referencias) existing.add(bankId);
+        const nuevaRef = new Map(rc.referencias.map((x) => [x.id, x.bankId]));
+        const fuera = new Set(rc.papelera);
+        const ahora = Date.now();
+        setMovs((ms) => ms.map((m) => {
+          if (fuera.has(m.id)) return { ...m, omit: ahora };
+          return nuevaRef.has(m.id) ? { ...m, bankId: nuevaRef.get(m.id) } : m;
+        }));
+        // El mismo aviso que con los repetidos al reconectar: cuántos y «Deshacer».
+        if (fuera.size) setRepetidosQuitados((x) => [...(x || []), ...fuera]);
+      }
+    }
     // Índice de movimientos NO bancarios (histórico manual / xlsx / CSV) por importe en céntimos,
     // para no duplicar contra ellos aunque el banco use otra fecha (±4 días) u otro concepto.
     // Así, si tu Excel llega hasta junio, el banco no vuelve a meter esos mismos movimientos.
@@ -1488,7 +1507,7 @@ function AppMain() {
       // Sin esto la app cantaba «sin novedades» durante meses con el permiso caducado.
       const inner = data.error || data.message || errs[0] || (data.ok === false ? "el servidor devolvió ok:false" : null);
       if (!rows.length && inner) throw Object.assign(new Error(String(inner)), { httpStatus: 200 });
-      const n = ingestBankMovements(rows, conn.aspsp || "Banco");
+      const n = ingestBankMovements(rows, conn.aspsp || "Banco", { completa: true });
       const noId = Number(data.noId) || 0;
       // Fecha del movimiento más reciente que ha devuelto el banco: es lo único que de verdad
       // dice hasta dónde llega la conexión (lastSync solo dice cuándo preguntamos).
@@ -2673,7 +2692,7 @@ function AppMain() {
       {booted && repetidosQuitados?.length > 0 && (
         <div className="fixed inset-x-0 z-50 mx-auto max-w-md px-4" style={{ bottom: "calc(env(safe-area-inset-bottom) + 84px)" }}>
           <div role="status" className="flex items-center justify-between gap-2 rounded-xl border p-3 text-sm shadow-lg" style={{ borderColor: C.accent, background: C.surface, color: C.ink }}>
-            <span>He quitado {nfNum.format(repetidosQuitados.length)} {repetidosQuitados.length === 1 ? "movimiento repetido" : "movimientos repetidos"} al reconectar el banco. Quedan en la papelera.</span>
+            <span>He quitado {nfNum.format(repetidosQuitados.length)} {repetidosQuitados.length === 1 ? "movimiento repetido" : "movimientos repetidos"} que el banco había mandado dos veces. Quedan en la papelera.</span>
             <span className="flex shrink-0 gap-1">
               <button type="button" onClick={() => setRepetidosQuitados(null)} className="rounded-lg px-3 py-1 text-sm font-medium text-white" style={{ background: C.accent }}>Vale</button>
             </span>
