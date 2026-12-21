@@ -29,7 +29,13 @@ function UnPlan({ ev, varios, onEditar, onQuitar }) {
           <button type="button" onClick={onQuitar} aria-label={`Quitar ${p.nombre}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><Trash2 size={14} /></button>
         </div>
       </div>
-      {ev.sinPrecio ? (
+      {ev.sinHistoria ? (
+        <div className="mt-2 rounded-xl px-3 py-2 text-xs" style={{ background: C.expenseSoft, color: C.ink }}>
+          <p>Necesito tus participaciones. Solo tengo valores liquidativos desde el {fechaMedia(ev.sinHistoria)} y el plan es tuyo desde el {fechaMedia(ev.inicio)}, así que no puedo saber cuántas tienes a partir de lo que valía entonces.</p>
+          <p className="mt-1">Salen en la app del banco, en el detalle del plan. Edítalo, toca «Sé el número de participaciones» y ponlas: lo que valía al empezar se mantiene.</p>
+          <Btn size="sm" className="mt-2" onClick={onEditar}>Poner participaciones</Btn>
+        </div>
+      ) : ev.sinPrecio ? (
         <p className="mt-2 text-xs text-slate-500">Aún no hay valores liquidativos de este plan{ev.base ? ` (empezó valiendo ${fmtE0(ev.base)})` : ""}. Si mañana sigue así, edítalo y búscalo otra vez.</p>
       ) : (
         <>
