@@ -68,3 +68,19 @@ test("se añade desde «Añadir» como plan de pensiones, con su valor del día 
   await expect.poll(plan).not.toBeNull();
   expect(await plan()).toMatchObject({ simbolo: "0PPLAN.F", valorAlta: 10000, coste: 10000, jubilacion: true });
 });
+
+test("plan tuyo desde antes de los precios que hay: pide las participaciones y, con ellas, vale lo que dice el banco", async ({ page }) => {
+  await preparar(page, [{ id: "fondo", nombre: "Fondo normal", entidad: "Banco", tipo: "fondo", simbolo: "0PFONDO.F", participaciones: 10, coste: 900, alta: "2026-11-24" }, { id: "pv", nombre: "Plan antiguo PP", entidad: "Banco", tipo: "fondo", simbolo: "0PPLAN.F", valorAlta: 5000, coste: 5000, alta: "2016-01-04", compra: "2016-01-04", jubilacion: true }]);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Invers/ }).first().click();
+  await page.getByRole("button", { name: /Plan de pensiones/ }).click();
+  await expect(page.getByText("Necesito tus participaciones", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Poner participaciones" }).click();
+  await page.getByRole("button", { name: "Sé el número de participaciones" }).click();
+  await page.getByPlaceholder("Nº de acciones o participaciones").fill("1000");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  // 1.000 participaciones × 12 € (último valor) = 12.000 €; lo que valía al empezar sigue siendo 5.000 €.
+  await expect(page.getByText("Necesito tus participaciones", { exact: false })).toHaveCount(0);
+  await expect(page.getByText(/12\.000\s?€/).first()).toBeVisible();
+  await expect(page.getByText(/5\.000\s?€/).first()).toBeVisible();
+});

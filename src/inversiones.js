@@ -735,8 +735,15 @@ export const textoProximo = (p) => (!p ? "" : p.hora === "22:00" ? "Se completa 
    lo que valía cuando empezó a ser tuyo (`coste` o `valorAlta`). */
 export const planesDe = (inv) => (inv?.posiciones || []).filter((p) => p.jubilacion && !cerrada(p));
 export function evolucionPlan(p, datos) {
-  const u = unidadesBase(p, datos);
   const inicio = p.compra || p.alta;
+  // Sin participaciones, se sacan del valor de ese día entre el valor liquidativo de ese día. Si
+  // el plan es tuyo desde antes de los precios que hay (unos dos años), ese valor liquidativo no
+  // está: antes se usaba el de hoy, y el plan se quedaba siempre en lo que valía al empezar.
+  const primero = datos?.series?.[p.simbolo]?.[0]?.[0];
+  if (!(p.participaciones > 0) && p.valorAlta > 0 && primero && inicio && inicio < primero) {
+    return { p, sinPrecio: true, sinHistoria: primero, base: p.coste ?? p.valorAlta ?? null, inicio };
+  }
+  const u = unidadesBase(p, datos);
   const s = u ? serieEUR(p, datos, inicio || "0000-00-00") : [];
   if (!u || !s.length) return { p, sinPrecio: true, base: p.coste ?? p.valorAlta ?? null, inicio };
   const serie = s.map(([f, v]) => [f, u * v]);

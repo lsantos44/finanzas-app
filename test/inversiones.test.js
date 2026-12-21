@@ -479,4 +479,14 @@ describe("planes de pensiones", async () => {
   it("sin precios lo dice en vez de inventar", () => {
     expect(evolucionPlan({ ...plan, simbolo: "NO-HAY" }, datos).sinPrecio).toBe(true);
   });
+  it("tuyo desde antes de los precios que hay: pide participaciones en vez de quedarse en el valor de entonces", () => {
+    const viejo = normalizarPosiciones([{ nombre: "Plan antiguo", simbolo: "F1", valorAlta: 1000, coste: 1000, alta: "2015-03-01", compra: "2015-03-01", jubilacion: true }], "2026-11-27")[0];
+    const ev = evolucionPlan(viejo, datos);
+    expect(ev.sinPrecio).toBe(true);
+    expect(ev.sinHistoria).toBe("2026-11-20");
+    // Con participaciones, sí: el mismo número de siempre por el valor de cada día.
+    const conUnidades = evolucionPlan({ ...viejo, participaciones: 150, valorAlta: undefined }, datos);
+    expect(conUnidades.valor).toBeCloseTo(1800, 6);
+    expect(conUnidades.base).toBe(1000);
+  });
 });

@@ -242,7 +242,7 @@ function Editor({ inicial, entidades, servidor, onGuardar, onClose }) {
   const [buscando, setBuscando] = useState(false);
   const [err, setErr] = useState(null);
   const [sinUnidades, setSinUnidades] = useState(!(inicial?.participaciones > 0) && (inicial?.valorAlta > 0 || !!inicial?.jubilacion));
-  const [costeModo, setCosteModo] = useState("medio");
+  const [costeModo, setCosteModo] = useState(inicial?.coste > 0 && !(inicial?.participaciones > 0) ? "total" : "medio");
   const [costeMedio, setCosteMedio] = useState(() => (inicial?.coste && inicial?.participaciones ? String(Math.round((inicial.coste / inicial.participaciones) * 10000) / 10000).replace(".", ",") : ""));
   const set = (k, v) => setP((x) => ({ ...x, [k]: v }));
   const buscar = async () => {
