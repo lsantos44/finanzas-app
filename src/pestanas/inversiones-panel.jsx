@@ -84,7 +84,13 @@ export const fechaCorta = (f) => (f ? new Date(f + "T12:00:00").toLocaleDateStri
 export const fechaLarga = (f) => (f ? new Date(f + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" }) : "");
 // Colores de las series: distinguibles en claro y en oscuro (los mismos que el resto de la pestaña).
 const PALETA = ["#2F7DE1", "#16A34A", "#E0A100", "#8B5CF6", "#E5484D", "#0EA5A4", "#EA6A2A", "#64748B"];
-const ejeY = (v) => (Math.abs(v) >= 10000 ? nfNum.format(Math.round(v / 1000)) + "k" : nfNum.format(Math.round(v)));
+/* El eje, con el mismo formato en todas sus marcas: en miles si lo más alto pasa de 10.000 €
+   (antes «12k» convivía con «9.000» en el mismo eje). */
+const nfK = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+const formatoEje = (max) => (v) => (max >= 10000 ? `${nfK.format(v / 1000)}k €` : `${nfNum.format(Math.round(v))} €`);
+// Qué enseña la gráfica: lo ganado en el periodo (sin tus aportaciones) o lo que vale. Se recuerda.
+const VISTA_KEY = "finz:inv-grafica";
+const leerVista = () => { try { return localStorage.getItem(VISTA_KEY) === "valor" ? "valor" : "ganancia"; } catch { return "ganancia"; } };
 
 // Dónde empieza el periodo en la serie: el último cierre en o antes de su primer día (−1 = todo).
 export function inicioDe(serie, periodo) {
@@ -132,6 +138,9 @@ export function Panel({ a, ids, nombre, periodo, setPeriodo, referencia, setRefe
   const hoySel = filasSel.reduce((t, f) => t + (f.hoy || 0), 0);
   const valorSel = filasSel.reduce((t, f) => t + (f.valor || 0), 0);
   const [sobre, setSobre] = useState(null); // índice del día que señalas en el gráfico
+  const [vista, setVistaSt] = useState(leerVista);
+  const setVista = (v) => { setVistaSt(v); try { localStorage.setItem(VISTA_KEY, v); } catch { /* sin acceso */ } };
+  const enValor = vista === "valor";
   const per = usePeriodo(a, ids, periodo);
   const ref = useMemo(() => (referencia ? curvaReferencia(per.serie, per.idsG, a.contribuciones, a.datos, referencia, per.i0 < 0) : null), [per.serie, per.i0, per.idsG.join(), referencia, a]); // eslint-disable-line react-hooks/exhaustive-deps
   const resRef = ref ? resultadoPeriodo(ref, per.i0) : null;
@@ -155,6 +164,9 @@ export function Panel({ a, ids, nombre, periodo, setPeriodo, referencia, setRefe
   const valor = dia ? valorSel : h ? h.v : per.curva.V[per.curva.V.length - 1] || 0;
   const color = colorDe(per.res.ganancia);
   const corto = dia || per.puntos < 4;
+  const maxEje = useMemo(() => datos.reduce((m, x) => Math.max(m, Math.abs((enValor ? x.v : x.g) || 0)), 0), [datos, enValor]);
+  const ejeY = useMemo(() => formatoEje(maxEje), [maxEje]);
+  const tituloGrafica = enValor ? "Lo que vale cada día" : periodo === "max" ? "Ganancia total (sin contar lo que aportas)" : "Ganancia en el periodo (sin contar lo que aportas)";
   const mover = (st) => setSobre(st?.activePayload?.[0]?.payload?.i ?? null);
   const dif = gan != null && gRef != null ? gan - gRef : null;
 
@@ -172,8 +184,16 @@ export function Panel({ a, ids, nombre, periodo, setPeriodo, referencia, setRefe
         {accion}
       </div>
 
-      {/* Frente al mercado, en una línea: el mismo dinero, los mismos días, en un índice. */}
+      {/* Qué es la línea: sin esto parecía el valor y era lo ganado. */}
       {!corto && (
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <span className="min-w-0 text-xs font-medium text-slate-600">{tituloGrafica}</span>
+          <Seg ariaLabel="Qué muestra la gráfica" value={vista} onChange={setVista} options={[{ v: "ganancia", l: "Ganancia" }, { v: "valor", l: "Valor" }]} />
+        </div>
+      )}
+
+      {/* Frente al mercado, en una línea: el mismo dinero, los mismos días, en un índice. */}
+      {!corto && !enValor && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500" style={tnum}>
           <span className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: C.muted }} aria-hidden="true" />
           <select aria-label="Comparar con" value={referencia} onChange={(e) => { setReferencia(e.target.value); guardarRef(e.target.value); }}
@@ -200,11 +220,11 @@ export function Panel({ a, ids, nombre, periodo, setPeriodo, referencia, setRefe
               </defs>
               <CartesianGrid vertical={false} stroke={C.line} />
               <XAxis dataKey="et" tick={{ fontSize: 11, fill: C.muted }} tickLine={false} axisLine={{ stroke: C.line }} interval="preserveStartEnd" minTickGap={44} />
-              <YAxis orientation="right" tick={{ fontSize: 11, fill: C.muted }} tickLine={false} axisLine={false} width={44} domain={["auto", "auto"]} tickFormatter={ejeY} />
+              <YAxis orientation="right" tick={{ fontSize: 11, fill: C.muted }} tickLine={false} axisLine={false} width={maxEje >= 10000 ? 52 : 60} domain={["auto", "auto"]} tickFormatter={ejeY} />
               <Tooltip content={() => null} cursor={{ stroke: C.lineStrong, strokeDasharray: "3 3" }} />
-              <ReferenceLine y={0} stroke={C.lineStrong} />
-              <Area type="monotone" dataKey="g" stroke={color} strokeWidth={2} fill="url(#gradPanel)" baseValue={0} isAnimationActive={false} />
-              {ref && <Line type="monotone" dataKey="ref" stroke={C.muted} strokeWidth={1.5} strokeDasharray="5 3" dot={false} connectNulls isAnimationActive={false} />}
+              {!enValor && <ReferenceLine y={0} stroke={C.lineStrong} />}
+              <Area type="monotone" dataKey={enValor ? "v" : "g"} stroke={color} strokeWidth={2} fill="url(#gradPanel)" baseValue={enValor ? "dataMin" : 0} isAnimationActive={false} />
+              {ref && !enValor && <Line type="monotone" dataKey="ref" stroke={C.muted} strokeWidth={1.5} strokeDasharray="5 3" dot={false} connectNulls isAnimationActive={false} />}
             </ComposedChart>
           </ResponsiveContainer>
         )}

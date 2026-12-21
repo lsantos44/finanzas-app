@@ -61,6 +61,14 @@ test("la pestaña Inversiones valora, agrupa, resuelve ISIN y abre el detalle", 
   const plataforma = page.getByRole("combobox", { name: "Plataforma" });
   await plataforma.selectOption("Bróker");
   await expect(page.getByLabel("Comparar con")).toBeVisible();
+  // La gráfica dice qué es, y se puede cambiar a lo que vale cada día (sin la comparación).
+  await expect(page.getByText(/^Ganancia en el periodo/)).toBeVisible();
+  const vista = page.getByRole("group", { name: "Qué muestra la gráfica" });
+  await vista.getByRole("button", { name: "Valor" }).click();
+  await expect(page.getByText("Lo que vale cada día")).toBeVisible();
+  await expect(page.getByLabel("Comparar con")).toHaveCount(0);
+  await vista.getByRole("button", { name: "Ganancia" }).click();
+  await expect(page.getByLabel("Comparar con")).toBeVisible();
   await expect(page.getByText(/-105\s?€/).first()).toBeVisible();
   await expect(page.getByText(/-10,5\d\s?%/).first()).toBeVisible();
   // «Total» = la plusvalía (valor − invertido); un periodo cuenta desde que entraste si fue después.
