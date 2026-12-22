@@ -16,7 +16,7 @@ async function preparar(page, posiciones) {
     if (url.pathname === "/inversiones/buscar") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ resultados: [{ simbolo: "0PPLAN.F", nombre: "Plan de prueba PP", tipo: "MUTUALFUND", puntos: 200 }] }) });
     if (url.pathname === "/inversiones/precios") return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({
       series: { "0PPLAN.F": serie(300, 10, 12), "0PFONDO.F": serie(300, 90, 100) },
-      meta: { "0PPLAN.F": { divisa: "EUR" }, "0PFONDO.F": { divisa: "EUR" } } }) });
+      meta: { "0PPLAN.F": { divisa: "EUR", extra: { dgs: "N0001", error: "Finect: Finect respondió 403" } }, "0PFONDO.F": { divisa: "EUR" } } }) });
     return route.fulfill({ status: 200, headers: cors, body: "{}" });
   });
   await page.addInitScript(({ w, posiciones }) => {
@@ -47,6 +47,8 @@ test("el plan de pensiones se sigue aparte, con su ganancia desde que es tuyo", 
   await cabecera.click();
   await expect(page.getByLabel("Evolución de Plan de prueba PP")).toBeVisible();
   await expect(page.getByText("No suma en tu cartera ni en el cierre del día", { exact: false })).toBeVisible();
+  // Si las fuentes extra del servidor fallan, se dice por qué.
+  await expect(page.getByText("No he podido leer el último valor en quefondos o Finect: Finect: Finect respondió 403")).toBeVisible();
   // La cartera solo tiene el fondo: 10 × 100 = 1.000 €.
   await expect(page.getByRole("combobox", { name: "Producto" }).locator("option")).toHaveText(["Productos: todos", "Fondo normal"]);
 });
