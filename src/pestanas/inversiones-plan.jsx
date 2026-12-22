@@ -14,7 +14,14 @@ const fechaCorta = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", 
 const fechaMedia = (f) => new Date(f + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" });
 const eur = (v) => (v == null ? "–" : `${v > 0 ? "+" : ""}${fmtE(v)}`);
 
-function UnPlan({ ev, varios, onEditar, onQuitar }) {
+// Las fuentes extra del valor liquidativo (quefondos y Finect, en tu servidor): solo se dice
+// algo si fallan, para saber por qué el valor va con retraso.
+function FuentesExtra({ extra }) {
+  if (!extra?.error) return null;
+  return <p className="mt-1 text-[11px]" style={{ color: C.expense }}>No he podido leer el último valor en quefondos o Finect: {extra.error}</p>;
+}
+
+function UnPlan({ ev, varios, onEditar, onQuitar, extra }) {
   const { p } = ev;
   const color = colorDe(ev.ganancia);
   return (
@@ -74,6 +81,7 @@ function UnPlan({ ev, varios, onEditar, onQuitar }) {
           <p className="mt-1 text-[11px] text-slate-500" style={tnum}>
             Valor del {fechaCorta(ev.fecha)}{ev.ultimoDia != null ? ` (${ev.ultimoDia > 0.5 ? "+" : ""}${fmtE0(ev.ultimoDia)} ese día)` : ""} · llega con 1–2 días de retraso
           </p>
+          <FuentesExtra extra={extra} />
         </>
       )}
     </div>
@@ -106,7 +114,7 @@ export function PlanesPensiones({ planes, datos, onEditar, onQuitar, onAnadir, s
       {abierto && (
         <div className="border-t" style={{ borderColor: C.line }}>
           <div className="divide-y" style={{ borderColor: C.line }}>
-            {evs.map((ev) => <UnPlan key={ev.p.id} ev={ev} varios={varios} onEditar={() => onEditar(ev.p)} onQuitar={() => onQuitar(ev.p.id)} />)}
+            {evs.map((ev) => <UnPlan key={ev.p.id} ev={ev} varios={varios} extra={datos?.meta?.[ev.p.simbolo]?.extra} onEditar={() => onEditar(ev.p)} onQuitar={() => onQuitar(ev.p.id)} />)}
           </div>
           <div className="flex items-center justify-between gap-2 border-t px-4 py-2.5 text-[11px] text-slate-500" style={{ borderColor: C.line }}>
             <span>No se puede usar hasta la jubilación. No suma en tu cartera ni en el cierre del día.</span>
